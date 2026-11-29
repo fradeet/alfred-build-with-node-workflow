@@ -1,0 +1,25 @@
+{
+  "name": "kikoeru",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev": "node src/cli.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "node scripts/build.ts",
+    "test": "pnpm run build && node --test tests/*.test.ts",
+    "package": "node scripts/package.ts"
+  },
+  "devDependencies": {
+    "alfred-types": "workspace:*"
+  },
+  "dependencies": {
+    "cac": "^7.1.1",
+    "ky": "^2.2.0",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { fixture, run } from './helpers.ts';
+
+test('bundled CLI supports all five statuses and reuses auth and cover caches', async (t) => {
+  const { environment, state } = await fixture(t);
+  for (const status of ['marked', 'listening', 'listened', 'replay', 'postponed']) {
+    const result = await run(['dist/cli.mjs', 'favourite', 'list', '--status', status, '--debug'], environment);
+    assert.equal(result.code, 0, result.stderr);
+    const output = JSON.parse(result.stdout);
+    assert.equal(output.skipknowledge, true);
+    assert.equal(output.cache.seconds, 60);
+    assert.equal(output.items[0].arg, '1234567');
+    assert.equal(output.items[0].title, 'Test work');
+    assert.equal(output.items[0].subtitle, 'Tag');
+    assert.equal(output.items[0].quicklookurl, `${environment.KIKOERU_FRONTEND_URL}/work/1234567`);
+    assert.deepEqual(await readFile(output.items[0].icon.path), Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+    assert.match(result.stderr, /\[HTTP\]/);
+    assert.doesNotMatch(result.stderr + result.stdout, /secret-password|secret-token/);
+  }
+  assert.deepEqual(state.filters, ['marked', 'listening', 'listened', 'replay', 'postponed']);
+  assert.ok(state.reviewQueries.every((query) => query.includes('order=updated_at') && query.includes('sort=desc') && !query.includes('page=')));
+  assert.equal(state.logins, 1);
+  assert.equal(state.validations, 4);
+  assert.equal(state.covers, 1);
+});
+
+test('cover errors do not discard valid results', async (t) => {
+  const { environment, state } = await fixture(t);
+  state.coverStatus = 404;
+  const result = await run(['dist/cli.mjs', 'favourite', 'list', '--status', 'marked'], environment);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).items[0].arg, '1234567');
+  assert.equal(JSON.parse(result.stdout).items[0].icon, undefined);
+  assert.match(result.stderr, /without a cover/);
+});
+
+test('empty lists have a distinct, non-actionable result', async (t) => {
+  const { environment, state } = await fixture(t);
+  state.empty = true;
+  const result = await run(['dist/cli.mjs', 'favourite', 'list', '--status', 'marked'], environment);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).items[0].title, 'No works in this list');
+  assert.equal(JSON.parse(result.stdout).items[0].valid, false);
+  assert.equal(state.covers, 0);
+});
+
+test('API validation and login errors produce Alfred JSON without caching failures or exposing secrets', async (t) => {
+  const { environment, state } = await fixture(t);
+  state.malformed = true;
+  let result = await run(['dist/cli.mjs', 'favourite', 'list', '--status', 'marked'], environment);
+  assert.equal(result.code, 1);
+  assert.match(JSON.parse(result.stdout).items[0].subtitle, /unexpected response/);
+  assert.equal(JSON.parse(result.stdout).cache, undefined);
+  state.validationStatus = 401;
+  state.loginStatus = 401;
+  result = await run(['dist/cli.mjs', 'favourite', 'list', '--status', 'marked'], environment);
+  assert.equal(result.code, 1);
+  assert.match(JSON.parse(result.stdout).items[0].subtitle, /Authentication failed/);
+  assert.doesNotMatch(result.stdout + result.stderr, /secret-password|secret-token/);
+});
+
+test('invalid status, missing config and unknown options are reported before requests', async (t) => {
+  const { environment, state } = await fixture(t);
+  for (const args of [
+    ['favourite', 'list', '--status', 'unknown'],
+    ['favourite', 'list', '--unknown'],
+    ['favourite', 'other'],
+    ['favourite', 'list', '--status', 'marked', 'extra'],
+  ]) {
+    const result = await run(['dist/cli.mjs', ...args], environment);
+    assert.equal(result.code, 1);
+    assert.equal(JSON.parse(result.stdout).items[0].valid, false);
+  }
+  const result = await run(['dist/cli.mjs', 'favourite', 'list', '--status', 'marked'], { ...environment, KIKOERU_PASSWORD: '' });
+  assert.match(JSON.parse(result.stdout).items[0].subtitle, /KIKOERU_PASSWORD/);
+  assert.equal(state.logins, 0);
+});

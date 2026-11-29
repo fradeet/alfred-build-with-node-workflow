@@ -19,6 +19,10 @@
 
 - [`alfred-types`](package/alfred-types)：Alfred Script Filter JSON 的 TypeScript 类型定义。
 
+已有工作流：
+
+- [`kikoeru`](workflow/kikoeru)：Kikoeru 收藏列表与 DLsite 跳转，使用 cac、ky 和 Zod。
+
 ## 开始使用
 
 安装 Node.js 和 pnpm（版本见根目录 `package.json` 的 `packageManager`），在仓库根目录执行：

@@ -1,0 +1,3 @@
+*.alfredworkflow
+workflow/prefs.plist
+.DS_Store
