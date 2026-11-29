@@ -1,1 +1,38 @@
 # alfred-build-with-node-workflow
+
+使用 pnpm 管理的 monorepo。
+
+## 目录结构
+
+```text
+.
+├── package/              # Node.js 包的分组目录
+├── workflow/             # Alfred workflow 的分组目录
+├── package.json          # 根项目配置
+├── pnpm-workspace.yaml   # Workspace 配置
+└── pnpm-lock.yaml        # 统一依赖锁文件
+```
+
+`package/*` 和 `workflow/*` 下的每个直接子目录是独立 workspace，分别维护自己的 `package.json`。这两个分组目录本身不作为 workspace；目前尚未创建子项目。
+
+## 开始使用
+
+安装 Node.js 和 pnpm（版本见根目录 `package.json` 的 `packageManager`），在仓库根目录执行：
+
+```sh
+pnpm install
+```
+
+为指定 workspace 添加依赖：
+
+```sh
+pnpm --filter <workspace-name> add <dependency>
+```
+
+为根项目添加共享开发依赖：
+
+```sh
+pnpm add -Dw <dependency>
+```
+
+后续在各 workspace 的 `package.json` 中添加脚本，通过 `pnpm --filter <workspace-name> <script>` 运行。
