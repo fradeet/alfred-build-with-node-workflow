@@ -10,10 +10,12 @@ Use Node.js 26+ and the pnpm version declared at the repository root. From the r
 pnpm install
 pnpm --filter kikoeru typecheck
 pnpm --filter kikoeru test
-pnpm --filter kikoeru package
+pnpm --filter kikoeru build
 ```
 
-The package command runs on macOS and writes `dist/Kikoeru.alfredworkflow`. It bundles dependencies, stages runtime files under `dist/package`, validates the plist and includes third-party license notices. Open the archive in Alfred to install it. No installed workflows are changed by the build.
+The build writes the bundled `cli.mjs`, the project `LICENSE` and `THIRD_PARTY_LICENSES.txt` directly into `workflow/`. Generated files are ignored by Git; run the build before using or exporting the workflow.
+
+Edit workflow nodes, configuration and the embedded readme in Alfred. `workflow/info.plist` is maintained by Alfred and is never copied, generated or rewritten by the build. Synchronization between this directory and Alfred is managed externally by the user; this project does not install, link or synchronize workflows. When ready to share, export the current workflow from Alfred's sidebar using **Export…**.
 
 For source commands, run:
 
@@ -33,7 +35,7 @@ The list command needs `KIKOERU_API_ENDPOINT`, `KIKOERU_FRONTEND_URL`, `KIKOERU_
 - `src/api/`: ky client, endpoints and Zod response schemas.
 - `src/alfred/`: typed Script Filter presentation.
 - `src/config.ts`, `src/cache.ts`: configuration and atomic cache writes.
-- `scripts/`: build and packaging; `workflow/`: plist, launcher and end-user documentation.
+- `scripts/`: runtime build; `workflow/`: Alfred-maintained plist, launcher, end-user documentation and generated runtime files.
 - `tests/`: local mock HTTP integration tests and work command checks.
 
 Register a new command group in `cli.ts`. Keep HTTP details in `api`, business orchestration in `services`, and Alfred data conversion in `alfred`. Split a group into separate files as it grows.
@@ -42,4 +44,4 @@ The runtime no longer requires Bashly, curl or jq. Bash is used only to locate N
 
 Authentication caches are scoped by normalized API endpoint and username, expire locally after one day, and are validated before reuse. A 401 on a protected request triggers one re-login and retry. Cache files are written atomically with mode `0600`. Covers use the original `sam` image type and up to four concurrent downloads.
 
-Tests use a temporary cache and loopback HTTP server. They do not log in to a real account or modify Alfred's installed workflows.
+Tests use a temporary cache and loopback HTTP server. They verify that building leaves the plist untouched and run a copy of the runtime directory independently of the repository. They do not log in to a real account, synchronize files or modify Alfred's installed workflows.

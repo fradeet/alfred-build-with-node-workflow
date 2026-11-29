@@ -17,10 +17,10 @@ test('DLsite numbers preserve six-digit IDs and pad newer IDs to eight digits', 
 });
 
 test('work command needs no API credentials, and errors never become URL arguments', async () => {
-  const result = await run(['dist/cli.mjs', 'work', 'dlsite-id', 'https://example.com/work/1234567']);
+  const result = await run(['workflow/cli.mjs', 'work', 'dlsite-id', 'https://example.com/work/1234567']);
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.stdout, '01234567\n');
-  const invalid = await run(['dist/cli.mjs', 'work', 'dlsite-id', 'invalid']);
+  const invalid = await run(['workflow/cli.mjs', 'work', 'dlsite-id', 'invalid']);
   assert.equal(invalid.code, 1);
   assert.equal(invalid.stdout, '');
 });

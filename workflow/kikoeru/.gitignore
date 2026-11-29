@@ -1,3 +1,6 @@
 *.alfredworkflow
 workflow/prefs.plist
+workflow/cli.mjs
+workflow/LICENSE
+workflow/THIRD_PARTY_LICENSES.txt
 .DS_Store
