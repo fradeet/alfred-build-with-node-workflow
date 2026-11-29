@@ -2,5 +2,15 @@
   "name": "alfred-build-with-node-workflow",
   "version": "0.0.0",
   "private": true,
-  "packageManager": "pnpm@10.34.5"
+  "packageManager": "pnpm@10.34.5",
+  "engines": {
+    "node": ">=26"
+  },
+  "devDependencies": {
+    "cac": "^7.1.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "typescript": "^7.0.2",
+    "zod": "^4.6.7"
+  }
 }
