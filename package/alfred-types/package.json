@@ -1,0 +1,20 @@
+{
+  "name": "alfred-types",
+  "version": "0.0.0",
+  "description": "TypeScript types for Alfred workflows",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts"
+    },
+    "./script-filter": {
+      "types": "./script-filter.d.ts"
+    }
+  },
+  "files": ["*.d.ts"],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

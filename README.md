@@ -13,7 +13,11 @@
 └── pnpm-lock.yaml        # 统一依赖锁文件
 ```
 
-`package/*` 和 `workflow/*` 下的每个直接子目录是独立 workspace，分别维护自己的 `package.json`。这两个分组目录本身不作为 workspace；目前尚未创建子项目。
+`package/*` 和 `workflow/*` 下的每个直接子目录是独立 workspace，分别维护自己的 `package.json`。这两个分组目录本身不作为 workspace。
+
+已有包：
+
+- [`alfred-types`](package/alfred-types)：Alfred Script Filter JSON 的 TypeScript 类型定义。
 
 ## 开始使用
 
