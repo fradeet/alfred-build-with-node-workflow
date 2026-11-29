@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
-import { cp, readFile, writeFile } from 'node:fs/promises';
+import { chmod, cp, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeCache } from '../src/cache.ts';
 
@@ -22,6 +22,7 @@ export async function buildCli(): Promise<void> {
   if (!output) throw new Error('CLI build produced no output');
   // Publish atomically so Alfred never starts a partially written bundle.
   await writeCache(join(root, 'workflow/cli.mjs'), output.contents);
+  await chmod(join(root, 'workflow/cli.mjs'), 0o755);
   await cp(join(root, 'LICENSE'), join(root, 'workflow/LICENSE'));
   const notices: string[] = [];
   for (const name of ['cac', 'ky', 'zod']) {

@@ -11,7 +11,7 @@ import { fixture } from './helpers.ts';
 test('login cache is private, validated and isolated by server/account', async (t) => {
   const { config, environment, state } = await fixture(t);
   const client = createClient(config);
-  const list = (token: string) => listReviews(client, token, 'marked');
+  const list = (token: string) => listReviews(client, token, { status: 'marked', order: 'updated_at', sort: 'desc' });
   await createAuth(config, client).request(list);
   assert.deepEqual(state.loginBodies, [{ name: 'test-user', password: 'secret-password' }]);
   const path = join(config.cacheDir, 'auth.json');
@@ -38,12 +38,12 @@ test('401 on a protected request retries once, then propagates failure', async (
   const { config, state } = await fixture(t);
   const client = createClient(config);
   state.rejectReviewOnce = true;
-  await createAuth(config, client).request((token) => listReviews(client, token, 'marked'));
+  await createAuth(config, client).request((token) => listReviews(client, token, { status: 'marked', order: 'updated_at', sort: 'desc' }));
   assert.equal(state.logins, 2);
   assert.equal(state.reviews, 2);
   state.reviewStatus = 401;
   state.rejectReviewOnce = false;
-  await assert.rejects(createAuth(config, client).request((token) => listReviews(client, token, 'marked')));
+  await assert.rejects(createAuth(config, client).request((token) => listReviews(client, token, { status: 'marked', order: 'updated_at', sort: 'desc' })));
   assert.equal(state.logins, 3);
   assert.equal(state.reviews, 4);
 });
@@ -69,7 +69,7 @@ test('parallel unauthorized requests share a single re-login', async (t) => {
   const client = createClient(config);
   const auth = createAuth(config, client);
   state.rejectToken = await auth.request(async (token) => token);
-  await Promise.all(Array.from({ length: 4 }, () => auth.request((token) => listReviews(client, token, 'marked'))));
+  await Promise.all(Array.from({ length: 4 }, () => auth.request((token) => listReviews(client, token, { status: 'marked', order: 'updated_at', sort: 'desc' }))));
   assert.equal(state.logins, 2);
   assert.equal(state.reviews, 8);
 });

@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { cac } from 'cac';
 import { registerFavourite } from './commands/favourite.ts';
 import { registerWork } from './commands/work.ts';

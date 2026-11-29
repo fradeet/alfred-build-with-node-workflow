@@ -1,5 +1,5 @@
 import type { CAC } from 'cac';
-import { statusSchema } from '../api/schemas.ts';
+import { reviewQuerySchema } from '../api/schemas.ts';
 import { loadConfig } from '../config.ts';
 import { listFavourites } from '../services/favourite.ts';
 import { favouriteFeedback } from '../alfred/favourite.ts';
@@ -7,13 +7,17 @@ import { favouriteFeedback } from '../alfred/favourite.ts';
 export function registerFavourite(cli: CAC): void {
   cli.command('favourite <action>', 'Favourite commands: list')
     .option('--status <status>', 'marked | listening | listened | replay | postponed')
-    .example('kikoeru favourite list --status marked')
-    .action(async (action: string, options: { status?: unknown; debug?: boolean }) => {
+    .option('--order <field>', 'release | id | dl_count | price | review_count | rate_average_2dp | nsfw | updated_at', { default: 'updated_at' })
+    .option('--sort <direction>', 'asc | desc', { default: 'desc' })
+    .example('kikoeru favourite list --status marked --order updated_at --sort desc')
+    .action(async (action: string, options: { status?: unknown; order?: unknown; sort?: unknown; debug?: boolean }) => {
       if (action !== 'list') throw new Error(`Unknown favourite command: ${action}`);
-      const status = statusSchema.safeParse(options.status);
-      if (!status.success) throw new Error('--status must be marked, listening, listened, replay or postponed');
+      const query = reviewQuerySchema.safeParse(options);
+      if (!query.success) {
+        throw new Error(query.error.issues.map((issue) => `--${issue.path.join('.')}: ${issue.message}`).join('; '));
+      }
       const config = loadConfig();
-      const { works, covers } = await listFavourites(config, status.data, options.debug);
+      const { works, covers } = await listFavourites(config, query.data, options.debug || process.env.alfred_debug === '1');
       console.log(JSON.stringify(favouriteFeedback(works, covers, config.frontendUrl)));
     });
 }

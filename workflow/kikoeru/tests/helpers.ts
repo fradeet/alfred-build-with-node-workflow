@@ -9,9 +9,9 @@ import { loadConfig } from '../src/config.ts';
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
 
-export async function run(args: string[], environment: NodeJS.ProcessEnv = {}, executable = process.execPath) {
+export async function run(args: string[], environment: NodeJS.ProcessEnv = {}, executable = process.execPath, workingDirectory = root) {
   return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
-    const child = spawn(executable, args, { cwd: root, env: { ...process.env, ...environment } });
+    const child = spawn(executable, args, { cwd: workingDirectory, env: { ...process.env, ...environment } });
     let stdout = '';
     let stderr = '';
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => { stdout += chunk; });

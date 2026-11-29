@@ -20,12 +20,14 @@ Edit workflow nodes, configuration and the embedded readme in Alfred. `workflow/
 For source commands, run:
 
 ```sh
-pnpm --filter kikoeru dev favourite list --status marked
+pnpm --filter kikoeru dev favourite list --status marked --order updated_at --sort desc
 pnpm --filter kikoeru dev work dlsite-id 'https://example.com/work/1234567'
 pnpm --filter kikoeru dev --help
 ```
 
 The list command needs `KIKOERU_API_ENDPOINT`, `KIKOERU_FRONTEND_URL`, `KIKOERU_USERNAME`, `KIKOERU_PASSWORD` and `alfred_workflow_cache` in its environment. Successful lists emit Alfred Script Filter JSON. Work commands emit a DLsite numeric ID. Errors exit with status 1; list errors also emit non-actionable Alfred feedback. `--debug` writes method and API path to stderr without credentials or response bodies.
+
+Each Alfred list entry passes its status explicitly, along with `--order updated_at --sort desc`, matching the original entry scripts. `--order` accepts `release`, `id`, `dl_count`, `price`, `review_count`, `rate_average_2dp`, `nsfw` or `updated_at`; `--sort` accepts `asc` or `desc`. Their defaults are `updated_at` and `desc`. Alfred output is fixed, the cache directory comes from `alfred_workflow_cache`, and `alfred_debug=1` enables diagnostics automatically.
 
 ## Structure
 
@@ -35,12 +37,12 @@ The list command needs `KIKOERU_API_ENDPOINT`, `KIKOERU_FRONTEND_URL`, `KIKOERU_
 - `src/api/`: ky client, endpoints and Zod response schemas.
 - `src/alfred/`: typed Script Filter presentation.
 - `src/config.ts`, `src/cache.ts`: configuration and atomic cache writes.
-- `scripts/`: runtime build; `workflow/`: Alfred-maintained plist, launcher, end-user documentation and generated runtime files.
+- `scripts/`: runtime build; `workflow/`: Alfred-maintained plist, end-user documentation and generated runtime files.
 - `tests/`: local mock HTTP integration tests and work command checks.
 
 Register a new command group in `cli.ts`. Keep HTTP details in `api`, business orchestration in `services`, and Alfred data conversion in `alfred`. Split a group into separate files as it grows.
 
-The runtime no longer requires Bashly, curl or jq. Bash is used only to locate Node.js and launch the CLI. Quicker and raw JSON modes are omitted. Browser Automation Tasks, keywords, bundle ID and External Trigger IDs are preserved. Pagination is unchanged: the first server page only.
+The executable CLI uses `#!/usr/bin/env node`; Node.js 26+ must be available on PATH. No runtime lookup or launcher script is used. Bashly, curl and jq are not required. Quicker and raw JSON modes are omitted. Browser Automation Tasks, keywords, bundle ID and External Trigger IDs are preserved. Pagination is unchanged: the first server page only.
 
 Authentication caches are scoped by normalized API endpoint and username, expire locally after one day, and are validated before reuse. A 401 on a protected request triggers one re-login and retry. Cache files are written atomically with mode `0600`. Covers use the original `sam` image type and up to four concurrent downloads.
 

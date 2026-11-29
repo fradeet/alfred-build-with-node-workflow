@@ -6,7 +6,7 @@ import { fixture, run } from './helpers.ts';
 test('bundled CLI supports all five statuses and reuses auth and cover caches', async (t) => {
   const { environment, state } = await fixture(t);
   for (const status of ['marked', 'listening', 'listened', 'replay', 'postponed']) {
-    const result = await run(['workflow/cli.mjs', 'favourite', 'list', '--status', status, '--debug'], environment);
+    const result = await run(['workflow/cli.mjs', 'favourite', 'list', '--status', status, '--order', 'updated_at', '--sort', 'desc', '--debug'], environment);
     assert.equal(result.code, 0, result.stderr);
     const output = JSON.parse(result.stdout);
     assert.equal(output.skipknowledge, true);
@@ -34,6 +34,16 @@ test('cover errors do not discard valid results', async (t) => {
   assert.equal(JSON.parse(result.stdout).items[0].arg, '1234567');
   assert.equal(JSON.parse(result.stdout).items[0].icon, undefined);
   assert.match(result.stderr, /without a cover/);
+});
+
+test('explicit sorting options reach the API', async (t) => {
+  const { environment, state } = await fixture(t);
+  const result = await run(['workflow/cli.mjs', 'favourite', 'list', '--status', 'marked', '--order', 'id', '--sort', 'asc'], environment);
+  assert.equal(result.code, 0, result.stderr);
+  const query = new URLSearchParams(state.reviewQueries[0]);
+  assert.equal(query.get('filter'), 'marked');
+  assert.equal(query.get('order'), 'id');
+  assert.equal(query.get('sort'), 'asc');
 });
 
 test('empty lists have a distinct, non-actionable result', async (t) => {
@@ -68,6 +78,8 @@ test('invalid status, missing config and unknown options are reported before req
     ['favourite', 'list', '--unknown'],
     ['favourite', 'other'],
     ['favourite', 'list', '--status', 'marked', 'extra'],
+    ['favourite', 'list', '--status', 'marked', '--order', 'unknown'],
+    ['favourite', 'list', '--status', 'marked', '--sort', 'unknown'],
   ]) {
     const result = await run(['workflow/cli.mjs', ...args], environment);
     assert.equal(result.code, 1);

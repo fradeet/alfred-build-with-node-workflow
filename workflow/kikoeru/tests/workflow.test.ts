@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cp, mkdir, readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { run, root, fixture } from './helpers.ts';
 
 test('build preserves the Alfred plist and runtime works outside the repository', async (t) => {
@@ -26,34 +26,41 @@ test('build preserves the Alfred plist and runtime works outside the repository'
   for (const object of filters) {
     if (object.config.scriptfile) assert.ok((await stat(join(source, object.config.scriptfile))).isFile());
   }
-  const { environment, directory } = await fixture(t);
+  const { environment, directory, state } = await fixture(t);
   const staging = join(directory, 'standalone workflow');
   await mkdir(staging);
-  for (const name of ['info.plist', 'run.sh', 'cli.mjs', 'LICENSE', 'THIRD_PARTY_LICENSES.txt']) {
+  for (const name of ['info.plist', 'cli.mjs', 'LICENSE', 'THIRD_PARTY_LICENSES.txt']) {
     await cp(join(source, name), join(staging, name));
   }
-  const result = await run([join(staging, 'run.sh'), 'favourite', 'list', '--status', 'marked'], {
+  const executable = join(staging, 'cli.mjs');
+  const result = await run(['favourite', 'list', '--status', 'marked', '--order', 'updated_at', '--sort', 'desc'], {
     ...environment,
-    PATH: '/usr/bin:/bin',
-    KIKOERU_NODE_PATH: process.execPath,
+    PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
     alfred_debug: '0',
-  }, '/bin/bash');
+  }, executable);
   assert.equal(result.code, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).items[0].arg, '1234567');
   assert.equal(result.stderr, '');
-  const work = await run([join(staging, 'run.sh'), 'work', 'dlsite-id', 'https://example.com/work/1234567'], {
-    PATH: '/usr/bin:/bin', KIKOERU_NODE_PATH: process.execPath,
-  }, '/bin/bash');
+  const work = await run(['work', 'dlsite-id', 'https://example.com/work/1234567'], {
+    PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+  }, executable);
   assert.equal(work.code, 0, work.stderr);
   assert.equal(work.stdout, '01234567\n');
-});
-
-test('launcher reports missing Node as Alfred feedback only for list commands', async () => {
-  const environment = { KIKOERU_NODE_PATH: '/missing/node' };
-  const list = await run(['workflow/run.sh', 'favourite', 'list', '--status', 'marked'], environment, '/bin/bash');
-  assert.equal(list.code, 1);
-  assert.equal(JSON.parse(list.stdout).items[0].valid, false);
-  const work = await run(['workflow/run.sh', 'work', 'dlsite-id', '1234567'], environment, '/bin/bash');
-  assert.equal(work.code, 1);
-  assert.equal(work.stdout, '');
+  state.filters.length = 0;
+  state.reviewQueries.length = 0;
+  for (const object of filters) {
+    const entry = await run(['-c', object.config.script], {
+      ...environment,
+      PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+      alfred_debug: '1',
+    }, '/bin/bash', staging);
+    assert.equal(entry.code, 0, entry.stderr);
+    assert.equal(JSON.parse(entry.stdout).items[0].arg, '1234567');
+    assert.match(entry.stderr, /\[HTTP\]/);
+  }
+  assert.deepEqual([...state.filters].sort(), ['listened', 'listening', 'marked', 'postponed', 'replay']);
+  assert.ok(state.reviewQueries.every((query) => {
+    const params = new URLSearchParams(query);
+    return params.get('order') === 'updated_at' && params.get('sort') === 'desc';
+  }));
 });
