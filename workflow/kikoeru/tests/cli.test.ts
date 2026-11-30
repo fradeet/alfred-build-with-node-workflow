@@ -23,7 +23,7 @@ test('parser failures preserve command output contracts', async () => {
 
 test('global debug works before the subcommand', async (t) => {
   const { environment } = await fixture(t);
-  const result = await run(['workflow/cli.mjs', '--debug', 'favourite', 'list', '--status', 'marked'], environment);
+  const result = await run(['workflow/cli.mjs', '--debug', 'favourite', 'list', '--status', 'marked', '--output-format', 'alfred'], environment);
   assert.equal(result.code, 0, result.stderr);
   assert.ok(JSON.parse(result.stdout).items.length);
   assert.match(result.stderr, /\[HTTP\]/);
@@ -33,9 +33,12 @@ test('global debug works before the subcommand', async (t) => {
 test('Commander validates required options, choices and nested command arguments', async () => {
   for (const [args, message] of [
     [['favourite', 'list'], /required option.*--status/],
+    [['favourite', 'list', '--status', 'marked'], /required option.*--output-format/],
     [['favourite', 'list', '--status', 'invalid'], /Allowed choices/],
-    [['favourite', 'list', '--status', 'marked', '--order', 'invalid'], /Allowed choices/],
-    [['favourite', 'list', '--status', 'marked', '--sort', 'invalid'], /Allowed choices/],
+    [['favourite', 'list', '--status', 'marked', '--output-format', 'alfred', '--order', 'invalid'], /Allowed choices/],
+    [['favourite', 'list', '--status', 'marked', '--output-format', 'alfred', '--sort', 'invalid'], /Allowed choices/],
+    [['favourite', 'list', '--status', 'marked', '--output-format', 'json'], /Allowed choices/],
+    [['favourite', 'list', '--status', 'marked', '--output-format'], /argument missing/],
     [['work', 'dlsite-id'], /missing required argument/],
     [['work', 'dlsite-id', 'invalid'], /argument.*invalid/],
     [['work', 'dlsite-id', '123456', 'extra'], /too many arguments/],
@@ -46,6 +49,8 @@ test('Commander validates required options, choices and nested command arguments
   }
   const help = await run(['workflow/cli.mjs', 'favourite', 'list', '--help']);
   assert.match(help.stdout, /choices:.*marked/);
-  assert.match(help.stdout, /default: "updated_at"/);
-  assert.match(help.stdout, /default: "desc"/);
+  assert.match(help.stdout, /default:\s+"updated_at"/);
+  assert.match(help.stdout, /default:\s+"desc"/);
+  assert.match(help.stdout, /--output-format <format>/);
+  assert.match(help.stdout, /choices: "alfred"/);
 });

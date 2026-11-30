@@ -33,7 +33,7 @@ test('build preserves the Alfred plist and runtime works outside the repository'
     await cp(join(source, name), join(staging, name));
   }
   const executable = join(staging, 'cli.mjs');
-  const result = await run(['favourite', 'list', '--status', 'marked', '--order', 'updated_at', '--sort', 'desc'], {
+  const result = await run(['favourite', 'list', '--status', 'marked', '--output-format', 'alfred', '--order', 'updated_at', '--sort', 'desc'], {
     ...environment,
     PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
     alfred_debug: '0',

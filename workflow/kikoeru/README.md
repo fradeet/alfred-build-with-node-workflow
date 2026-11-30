@@ -20,7 +20,7 @@ Edit workflow nodes, configuration and the embedded readme in Alfred. `workflow/
 For source commands, run:
 
 ```sh
-pnpm --filter kikoeru dev favourite list --status marked --order updated_at --sort desc
+pnpm --filter kikoeru dev favourite list --status marked --order updated_at --sort desc --output-format alfred
 pnpm --filter kikoeru dev work dlsite-id 'https://example.com/work/1234567'
 pnpm --filter kikoeru dev --help
 pnpm --filter kikoeru dev favourite list --help
@@ -29,9 +29,9 @@ pnpm --filter kikoeru dev work dlsite-id --help
 
 The list command needs `KIKOERU_API_ENDPOINT`, `KIKOERU_FRONTEND_URL`, `KIKOERU_USERNAME`, `KIKOERU_PASSWORD` and `alfred_workflow_cache` in its environment. Successful lists emit Alfred Script Filter JSON. Work commands emit a DLsite numeric ID. Errors exit with status 1; list errors also emit non-actionable Alfred feedback. `--debug` writes method and API path to stderr without credentials or response bodies.
 
-`favourite list` and `work dlsite-id` are nested Commander subcommands. Commander requires `--status`, validates option choices and rejects missing or extra arguments before invoking services. Choice lists reuse the API query schema. Work input is normalized by an argument parser; invalid input uses Commander argument errors.
+`favourite list` and `work dlsite-id` are nested Commander subcommands. Commander requires `--status` and `--output-format`, validates option choices and rejects missing or extra arguments before invoking services. Choice lists reuse the API query schema. Work input is normalized by an argument parser; invalid input uses Commander argument errors.
 
-Each Alfred list entry passes its status explicitly, along with `--order updated_at --sort desc`, matching the original entry scripts. `--order` accepts `release`, `id`, `dl_count`, `price`, `review_count`, `rate_average_2dp`, `nsfw` or `updated_at`; `--sort` accepts `asc` or `desc`. Their defaults are `updated_at` and `desc`. Alfred output is fixed, the cache directory comes from `alfred_workflow_cache`, and `alfred_debug=1` enables diagnostics automatically.
+Each Alfred list entry passes its status explicitly, along with `--order updated_at --sort desc --output-format alfred`, matching the original entry scripts. `--order` accepts `release`, `id`, `dl_count`, `price`, `review_count`, `rate_average_2dp`, `nsfw` or `updated_at`; `--sort` accepts `asc` or `desc`. Their defaults are `updated_at` and `desc`. `--output-format` selects the CLI output format; it must be passed explicitly and its only supported value is `alfred`, which emits Alfred Script Filter JSON. The cache directory comes from `alfred_workflow_cache`, and `alfred_debug=1` enables diagnostics automatically.
 
 ## Structure
 
