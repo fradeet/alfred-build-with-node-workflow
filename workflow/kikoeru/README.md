@@ -35,6 +35,8 @@ Each Alfred list entry passes its status explicitly, along with `--order updated
 
 ## Structure
 
+Script nodes with upstream input use External Script (`cli.mjs`) with input passed as argv. The CLI defaults to `dlsite-id`, so `./cli.mjs <work ID or URL>` converts upstream input directly. The explicit `work dlsite-id <input>` command remains available. List Script Filters are workflow entry points and retain inline CLI commands to load data.
+
 - `src/cli.ts`: Commander.js registration and common error handling.
 - `src/commands/`: group registration, argument validation and presentation selection.
 - `src/services/`: authentication lifecycle, favourites and cover caching, work ID parsing.

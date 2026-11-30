@@ -46,6 +46,20 @@ test('build preserves the Alfred plist and runtime works outside the repository'
   }, executable);
   assert.equal(work.code, 0, work.stderr);
   assert.equal(work.stdout, '01234567\n');
+  const scripts = data.objects.filter((object: { type: string }) => object.type === 'alfred.workflow.action.script');
+  for (const object of scripts) {
+    assert.equal(object.config.type, 8);
+    assert.equal(object.config.scriptargtype, 1);
+    const script = join(staging, object.config.scriptfile);
+    const converted = await run(['https://example.com/work/1234567?from=browser#player'], {
+      PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+    }, script, directory);
+    assert.equal(converted.code, 0, converted.stderr);
+    assert.equal(converted.stdout, '01234567\n');
+    const invalid = await run(['invalid'], {}, script, directory);
+    assert.equal(invalid.code, 1);
+    assert.equal(invalid.stdout, '');
+  }
   state.filters.length = 0;
   state.reviewQueries.length = 0;
   for (const object of filters) {
