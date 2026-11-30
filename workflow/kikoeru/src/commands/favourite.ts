@@ -1,24 +1,30 @@
-import type { Command } from 'commander';
-import { reviewQuerySchema } from '../api/schemas.ts';
+import { Option, type Command } from 'commander';
+import { reviewQuerySchema, type ReviewQuery } from '../api/schemas.ts';
 import { loadConfig } from '../config.ts';
 import { listFavourites } from '../services/favourite.ts';
 import { favouriteFeedback } from '../alfred/favourite.ts';
 
 export function registerFavourite(cli: Command): void {
-  cli.command('favourite <action>')
-    .description('Favourite commands: list')
-    .option('--status <status>', 'marked | listening | listened | replay | postponed')
-    .option('--order <field>', 'release | id | dl_count | price | review_count | rate_average_2dp | nsfw | updated_at', 'updated_at')
-    .option('--sort <direction>', 'asc | desc', 'desc')
+  const favourite = cli.command('favourite')
+    .description('Manage favourites')
+    .action(() => { favourite.error('Missing subcommand. Use favourite --help.'); });
+
+  favourite.command('list')
+    .description('List favourites with an explicit listening status')
+    .addOption(new Option('--status <status>', 'Listening status')
+      .choices(reviewQuerySchema.shape.status.options)
+      .makeOptionMandatory())
+    .addOption(new Option('--order <field>', 'Field to order by')
+      .choices(reviewQuerySchema.shape.order.unwrap().options)
+      .default('updated_at'))
+    .addOption(new Option('--sort <direction>', 'Sort direction')
+      .choices(reviewQuerySchema.shape.sort.unwrap().options)
+      .default('desc'))
     .addHelpText('after', '\nExample: kikoeru favourite list --status marked --order updated_at --sort desc')
-    .action(async (action: string, options: { status?: unknown; order?: unknown; sort?: unknown }, command: Command) => {
-      if (action !== 'list') throw new Error(`Unknown favourite command: ${action}`);
-      const query = reviewQuerySchema.safeParse(options);
-      if (!query.success) {
-        throw new Error(query.error.issues.map((issue) => `--${issue.path.join('.')}: ${issue.message}`).join('; '));
-      }
+    .action(async (options: ReviewQuery, command: Command) => {
       const config = loadConfig();
-      const { works, covers } = await listFavourites(config, query.data, command.optsWithGlobals().debug || process.env.alfred_debug === '1');
+      const debug = command.optsWithGlobals<{ debug?: boolean }>().debug || process.env.alfred_debug === '1';
+      const { works, covers } = await listFavourites(config, options, debug);
       console.log(JSON.stringify(favouriteFeedback(works, covers, config.frontendUrl)));
     });
 }
