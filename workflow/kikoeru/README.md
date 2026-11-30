@@ -31,7 +31,7 @@ Each Alfred list entry passes its status explicitly, along with `--order updated
 
 ## Structure
 
-- `src/cli.ts`: cac registration and common error handling.
+- `src/cli.ts`: Commander.js registration and common error handling.
 - `src/commands/`: group registration, argument validation and presentation selection.
 - `src/services/`: authentication lifecycle, favourites and cover caching, work ID parsing.
 - `src/api/`: ky client, endpoints and Zod response schemas.

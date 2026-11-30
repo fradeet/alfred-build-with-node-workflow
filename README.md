@@ -21,7 +21,7 @@
 
 已有工作流：
 
-- [`kikoeru`](workflow/kikoeru)：Kikoeru 收藏列表与 DLsite 跳转，使用 cac、ky 和 Zod。
+- [`kikoeru`](workflow/kikoeru)：Kikoeru 收藏列表与 DLsite 跳转，使用 Commander.js、ky 和 Zod。
 
 ## 开始使用
 

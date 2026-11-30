@@ -17,7 +17,7 @@
     "alfred-types": "workspace:*"
   },
   "dependencies": {
-    "cac": "^7.1.1",
+    "commander": "^15.1.0",
     "ky": "^2.2.0",
     "zod": "^4.6.7"
   }

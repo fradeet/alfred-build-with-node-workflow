@@ -25,7 +25,7 @@ export async function buildCli(): Promise<void> {
   await chmod(join(root, 'workflow/cli.mjs'), 0o755);
   await cp(join(root, 'LICENSE'), join(root, 'workflow/LICENSE'));
   const notices: string[] = [];
-  for (const name of ['cac', 'ky', 'zod']) {
+  for (const name of ['commander', 'ky', 'zod']) {
     const directory = join(root, 'node_modules', name);
     let license: string;
     try {
