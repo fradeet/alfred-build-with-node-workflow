@@ -595,7 +595,15 @@
 			<key>config</key>
 			<dict>
 				<key>json</key>
-				<string>{"alfredworkflow":{"arg":["work","dlsite-id","{query}"]}}</string>
+				<string>{
+  "alfredworkflow" : {
+    "arg" : [
+      "work",
+      "dlsite-id",
+      "{query}"
+    ]
+  }
+}</string>
 			</dict>
 			<key>type</key>
 			<string>alfred.workflow.utility.json</string>
@@ -789,9 +797,9 @@ Keywords are configurable. Token and cover files live in Alfred's workflow cache
 			<key>note</key>
 			<string>Extract work RJ id</string>
 			<key>xpos</key>
-			<real>1355</real>
+			<real>1330</real>
 			<key>ypos</key>
-			<real>320</real>
+			<real>350</real>
 		</dict>
 		<key>674AE392-F287-4D53-844A-383C8200FBC7</key>
 		<dict>
