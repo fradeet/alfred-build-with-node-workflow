@@ -12,7 +12,7 @@ test('help exits successfully without Alfred error feedback', async () => {
 });
 
 test('parser failures preserve command output contracts', async () => {
-  for (const args of [['favourite'], ['favourite', 'list', '--status'], ['work'], ['unknown']]) {
+  for (const args of [['favourite'], ['favourite', 'list', '--status'], ['work'], ['unknown'], ['1234567']]) {
     const result = await run(['workflow/cli.mjs', ...args]);
     assert.equal(result.code, 1);
     assert.match(result.stderr, /\[Kikoeru\]/);

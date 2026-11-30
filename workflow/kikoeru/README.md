@@ -35,7 +35,7 @@ Each Alfred list entry passes its status explicitly, along with `--order updated
 
 ## Structure
 
-Script nodes with upstream input use External Script (`cli.mjs`) with input passed as argv. The CLI defaults to `dlsite-id`, so `./cli.mjs <work ID or URL>` converts upstream input directly. The explicit `work dlsite-id <input>` command remains available. List Script Filters are workflow entry points and retain inline CLI commands to load data.
+Script nodes with upstream input use External Script (`cli.mjs`) with complete command arguments passed as argv. Favourite items keep the work ID as their default argument for opening Kikoeru; Option–Return outputs `['work', 'dlsite-id', '<id>']`. The browser branch uses a JSON Utility to assemble the same command with the work URL. The CLI requires an explicit subcommand. List Script Filters are workflow entry points and retain inline CLI commands to load data.
 
 - `src/cli.ts`: Commander.js registration and common error handling.
 - `src/commands/`: group registration, argument validation and presentation selection.

@@ -12,6 +12,7 @@ test('bundled CLI supports all five statuses and reuses auth and cover caches', 
     assert.equal(output.skipknowledge, true);
     assert.equal(output.cache.seconds, 60);
     assert.equal(output.items[0].arg, '1234567');
+    assert.deepEqual(output.items[0].mods.alt.arg, ['work', 'dlsite-id', '1234567']);
     assert.equal(output.items[0].title, 'Test work');
     assert.equal(output.items[0].subtitle, 'Tag');
     assert.equal(output.items[0].quicklookurl, `${environment.KIKOERU_FRONTEND_URL}/work/1234567`);

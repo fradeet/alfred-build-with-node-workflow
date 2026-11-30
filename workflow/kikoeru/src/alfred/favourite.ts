@@ -14,6 +14,12 @@ export function favouriteFeedback(works: ReviewWork[], covers: Map<number, strin
         title: work.title,
         subtitle: work.tags.map((tag) => tag.name).filter(Boolean).join(', '),
         arg: String(work.id),
+        mods: {
+          alt: {
+            arg: ['work', 'dlsite-id', String(work.id)],
+            subtitle: 'Open Work in DLsite',
+          },
+        },
         ...(cover ? { icon: { path: cover } } : {}),
         quicklookurl: `${frontendUrl}/work/${work.id}`,
       };

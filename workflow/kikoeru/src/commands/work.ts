@@ -1,4 +1,4 @@
-import { Argument, Command, InvalidArgumentError } from 'commander';
+import { Argument, InvalidArgumentError, type Command } from 'commander';
 import { dlsiteId } from '../services/work.ts';
 import { errorMessage } from '../alfred/feedback.ts';
 
@@ -7,14 +7,7 @@ export function registerWork(cli: Command): void {
     .description('Work utilities')
     .action(() => { work.error('Missing subcommand. Use work --help.'); });
 
-  work.addCommand(dlsiteIdCommand());
-  cli.addCommand(dlsiteIdCommand(), { isDefault: true });
-}
-
-function dlsiteIdCommand(): Command {
-  return new Command('dlsite-id')
-    .exitOverride()
-    .configureOutput({ outputError: () => {} })
+  work.command('dlsite-id')
     .description('Print the numeric DLsite ID')
     .addArgument(new Argument('<input>', 'Numeric work ID, RJ number or HTTP(S) Kikoeru work URL')
       .argParser((input: string) => {

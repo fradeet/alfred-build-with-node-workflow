@@ -41,6 +41,7 @@ test('build preserves the Alfred plist and runtime works outside the repository'
   assert.equal(result.code, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).items[0].arg, '1234567');
   assert.equal(result.stderr, '');
+  const selected = JSON.parse(result.stdout).items[0];
   const work = await run(['work', 'dlsite-id', 'https://example.com/work/1234567'], {
     PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
   }, executable);
@@ -51,15 +52,22 @@ test('build preserves the Alfred plist and runtime works outside the repository'
     assert.equal(object.config.type, 8);
     assert.equal(object.config.scriptargtype, 1);
     const script = join(staging, object.config.scriptfile);
-    const converted = await run(['https://example.com/work/1234567?from=browser#player'], {
+    const converted = await run(selected.mods.alt.arg, {
       PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
     }, script, directory);
     assert.equal(converted.code, 0, converted.stderr);
     assert.equal(converted.stdout, '01234567\n');
-    const invalid = await run(['invalid'], {}, script, directory);
+    const invalid = await run(['work', 'dlsite-id', 'invalid'], {}, script, directory);
     assert.equal(invalid.code, 1);
     assert.equal(invalid.stdout, '');
   }
+  const browserArgs = data.objects.find((object: { uid: string }) => object.uid === '64F3763C-8A8D-4E1D-AD02-5706AEE9DB01');
+  assert.equal(browserArgs.type, 'alfred.workflow.utility.json');
+  const args = JSON.parse(browserArgs.config.json).alfredworkflow.arg.map((arg: string) =>
+    arg === '{query}' ? 'https://example.com/work/1234567?from=browser#player' : arg);
+  const browserWork = await run(args, {}, executable);
+  assert.equal(browserWork.code, 0, browserWork.stderr);
+  assert.equal(browserWork.stdout, '01234567\n');
   state.filters.length = 0;
   state.reviewQueries.length = 0;
   for (const object of filters) {

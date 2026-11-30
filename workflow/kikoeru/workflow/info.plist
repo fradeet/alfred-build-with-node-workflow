@@ -594,25 +594,15 @@
 		<dict>
 			<key>config</key>
 			<dict>
-				<key>concurrently</key>
-				<false/>
-				<key>escaping</key>
-				<integer>102</integer>
-				<key>script</key>
-				<string></string>
-				<key>scriptargtype</key>
-				<integer>1</integer>
-				<key>scriptfile</key>
-				<string>cli.mjs</string>
-				<key>type</key>
-				<integer>8</integer>
+				<key>json</key>
+				<string>{"alfredworkflow":{"arg":["work","dlsite-id","{query}"]}}</string>
 			</dict>
 			<key>type</key>
-			<string>alfred.workflow.action.script</string>
+			<string>alfred.workflow.utility.json</string>
 			<key>uid</key>
 			<string>64F3763C-8A8D-4E1D-AD02-5706AEE9DB01</string>
 			<key>version</key>
-			<integer>2</integer>
+			<integer>1</integer>
 		</dict>
 		<dict>
 			<key>config</key>
