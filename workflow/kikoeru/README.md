@@ -4,7 +4,7 @@ The Alfred functionality migrated from `alfred-workflow-repo/workflows/kikoeru`,
 
 ## Development
 
-Use Node.js 26+ and the pnpm version declared at the repository root. From the root:
+Use Node.js 24+ and the pnpm version declared at the repository root. From the root:
 
 ```sh
 pnpm install
@@ -46,7 +46,7 @@ Each Alfred list entry passes its status explicitly, along with `--order updated
 
 Register a new command group in `cli.ts`. Keep HTTP details in `api`, business orchestration in `services`, and Alfred data conversion in `alfred`. Split a group into separate files as it grows.
 
-The executable CLI uses `#!/usr/bin/env node`; Node.js 26+ must be available on PATH. No runtime lookup or launcher script is used. Bashly, curl and jq are not required. Quicker and raw JSON modes are omitted. Browser Automation Tasks, keywords, bundle ID and External Trigger IDs are preserved. Pagination is unchanged: the first server page only.
+The executable CLI uses `#!/usr/bin/env node`; Node.js 24+ must be available on PATH. No runtime lookup or launcher script is used. Bashly, curl and jq are not required. Quicker and raw JSON modes are omitted. Browser Automation Tasks, keywords, bundle ID and External Trigger IDs are preserved. Pagination is unchanged: the first server page only.
 
 Authentication caches are scoped by normalized API endpoint and username, expire locally after one day, and are validated before reuse. A 401 on a protected request triggers one re-login and retry. Cache files are written atomically with mode `0600`. Covers use the original `sam` image type and up to four concurrent downloads.
 

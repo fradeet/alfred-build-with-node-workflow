@@ -5,7 +5,7 @@ Browse your Kikoeru favourites and open works in Kikoeru or DLsite.
 ## Requirements
 
 - Alfred Powerpack and the Automation Tasks used for browser tab access.
-- Node.js 26 or later, available on PATH. The CLI runs through `#!/usr/bin/env node`.
+- Node.js 24 or later, available on PATH. The CLI runs through `#!/usr/bin/env node`.
 - A running Kikoeru server and account.
 
 ## Configuration

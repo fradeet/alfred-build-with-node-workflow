@@ -13,7 +13,7 @@ export async function buildCli(): Promise<void> {
     outfile: 'workflow/cli.mjs',
     bundle: true,
     platform: 'node',
-    target: 'node26',
+    target: 'node24',
     format: 'esm',
     legalComments: 'eof',
     write: false,
