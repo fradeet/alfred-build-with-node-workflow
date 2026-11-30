@@ -447,21 +447,6 @@
 		<dict>
 			<key>config</key>
 			<dict>
-				<key>tasksettings</key>
-				<dict/>
-				<key>taskuid</key>
-				<string>com.alfredapp.automation.core/argument-processing/argument.leading.1</string>
-			</dict>
-			<key>type</key>
-			<string>alfred.workflow.automation.task</string>
-			<key>uid</key>
-			<string>573E3EEB-1757-4F60-AC64-DFE576564A65</string>
-			<key>version</key>
-			<integer>1</integer>
-		</dict>
-		<dict>
-			<key>config</key>
-			<dict>
 				<key>alfredfiltersresults</key>
 				<true/>
 				<key>alfredfiltersresultsmatchmode</key>
@@ -588,6 +573,21 @@
 			<string>alfred.workflow.automation.task</string>
 			<key>uid</key>
 			<string>89C8A6ED-D5E0-4B18-852F-375C23E1BFDF</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>tasksettings</key>
+				<dict/>
+				<key>taskuid</key>
+				<string>com.alfredapp.automation.core/argument-processing/argument.leading.1</string>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.automation.task</string>
+			<key>uid</key>
+			<string>573E3EEB-1757-4F60-AC64-DFE576564A65</string>
 			<key>version</key>
 			<integer>1</integer>
 		</dict>
@@ -749,139 +749,138 @@ Type a list keyword, then filter its results in Alfred. Lists show the server's 
 - Quick Look previews the Kikoeru work URL.
 - `kkcd` finds the first matching Kikoeru work among the frontmost browser's tabs and opens its DLsite page.
 
-Keywords are configurable. Token and cover files live in Alfred's workflow cache, isolated by API endpoint and username. Missing covers do not prevent lists from loading. Use Alfred's debugger to inspect request diagnostics.
-</string>
+Keywords are configurable. Token and cover files live in Alfred's workflow cache, isolated by API endpoint and username. Missing covers do not prevent lists from loading. Use Alfred's debugger to inspect request diagnostics.</string>
 	<key>uidata</key>
 	<dict>
 		<key>2E39119D-9E71-40C4-965C-A7A5EAC382B5</key>
 		<dict>
 			<key>xpos</key>
-			<real>295.0</real>
+			<real>295</real>
 			<key>ypos</key>
-			<real>200.0</real>
+			<real>200</real>
 		</dict>
 		<key>2E93332F-6D24-4589-B669-E0FA54D14BEE</key>
 		<dict>
 			<key>note</key>
 			<string>8 degit</string>
 			<key>xpos</key>
-			<real>475.0</real>
+			<real>475</real>
 			<key>ypos</key>
-			<real>170.0</real>
+			<real>170</real>
 		</dict>
 		<key>3422CA35-2A0F-4FDA-98F0-65A5B954ACBD</key>
 		<dict>
 			<key>note</key>
 			<string>Marked</string>
 			<key>xpos</key>
-			<real>35.0</real>
+			<real>35</real>
 			<key>ypos</key>
-			<real>20.0</real>
+			<real>20</real>
 		</dict>
 		<key>573E3EEB-1757-4F60-AC64-DFE576564A65</key>
 		<dict>
 			<key>xpos</key>
-			<real>1135.0</real>
+			<real>1135</real>
 			<key>ypos</key>
-			<real>320.0</real>
+			<real>320</real>
 		</dict>
 		<key>64F3763C-8A8D-4E1D-AD02-5706AEE9DB01</key>
 		<dict>
 			<key>note</key>
 			<string>Extract work RJ id</string>
 			<key>xpos</key>
-			<real>1355.0</real>
+			<real>1355</real>
 			<key>ypos</key>
-			<real>320.0</real>
+			<real>320</real>
 		</dict>
 		<key>674AE392-F287-4D53-844A-383C8200FBC7</key>
 		<dict>
 			<key>note</key>
 			<string>Listening</string>
 			<key>xpos</key>
-			<real>35.0</real>
+			<real>35</real>
 			<key>ypos</key>
-			<real>620.0</real>
+			<real>620</real>
 		</dict>
 		<key>7BD2AB7B-27CB-4ADA-8ED0-A0E1F33AF400</key>
 		<dict>
 			<key>xpos</key>
-			<real>695.0</real>
+			<real>695</real>
 			<key>ypos</key>
-			<real>320.0</real>
+			<real>320</real>
 		</dict>
 		<key>875C93AA-B8FC-4802-9DBB-ACB8153C2C55</key>
 		<dict>
 			<key>xpos</key>
-			<real>255.0</real>
+			<real>255</real>
 			<key>ypos</key>
-			<real>320.0</real>
+			<real>320</real>
 		</dict>
 		<key>89C8A6ED-D5E0-4B18-852F-375C23E1BFDF</key>
 		<dict>
 			<key>xpos</key>
-			<real>915.0</real>
+			<real>915</real>
 			<key>ypos</key>
-			<real>320.0</real>
+			<real>320</real>
 		</dict>
 		<key>8F2C62A5-6B29-4268-BA8F-EB7F4B247265</key>
 		<dict>
 			<key>note</key>
 			<string>Frontend</string>
 			<key>xpos</key>
-			<real>475.0</real>
+			<real>475</real>
 			<key>ypos</key>
-			<real>20.0</real>
+			<real>20</real>
 		</dict>
 		<key>BD9D53D5-0B9A-4D32-9C16-6E672B3952D2</key>
 		<dict>
 			<key>xpos</key>
-			<real>295.0</real>
+			<real>295</real>
 			<key>ypos</key>
-			<real>50.0</real>
+			<real>50</real>
 		</dict>
 		<key>C0E4FAE4-75FB-4CE6-A076-B31F82932F3E</key>
 		<dict>
 			<key>note</key>
 			<string>RJ Work Page</string>
 			<key>xpos</key>
-			<real>695.0</real>
+			<real>695</real>
 			<key>ypos</key>
-			<real>170.0</real>
+			<real>170</real>
 		</dict>
 		<key>C3989CB9-1162-441F-8209-7BF6E53FA33C</key>
 		<dict>
 			<key>xpos</key>
-			<real>475.0</real>
+			<real>475</real>
 			<key>ypos</key>
-			<real>320.0</real>
+			<real>320</real>
 		</dict>
 		<key>CA986789-C077-404D-93DB-BA2F84FA51DE</key>
 		<dict>
 			<key>note</key>
 			<string>Listening</string>
 			<key>xpos</key>
-			<real>35.0</real>
+			<real>35</real>
 			<key>ypos</key>
-			<real>170.0</real>
+			<real>170</real>
 		</dict>
 		<key>D6A9F116-7B7E-4F51-93D9-FF51226B02FB</key>
 		<dict>
 			<key>note</key>
 			<string>Listening</string>
 			<key>xpos</key>
-			<real>35.0</real>
+			<real>35</real>
 			<key>ypos</key>
-			<real>470.0</real>
+			<real>470</real>
 		</dict>
 		<key>D6F13E7B-9376-47F8-BD1C-47104A3B9CA1</key>
 		<dict>
 			<key>note</key>
 			<string>Listening</string>
 			<key>xpos</key>
-			<real>35.0</real>
+			<real>35</real>
 			<key>ypos</key>
-			<real>320.0</real>
+			<real>320</real>
 		</dict>
 	</dict>
 	<key>userconfigurationconfig</key>
@@ -1097,6 +1096,11 @@ Keywords are configurable. Token and cover files live in Alfred's workflow cache
 			<string>KW_CURRENT_WORK_TO_DLSITE</string>
 		</dict>
 	</array>
+	<key>variables</key>
+	<dict>
+		<key>NODE_USE_ENV_PROXY</key>
+		<string>1</string>
+	</dict>
 	<key>version</key>
 	<string>0.3.0</string>
 	<key>webaddress</key>
