@@ -1,5 +1,7 @@
 # SF Symbols Browser：TypeScript 示例
 
+[SF Symbols Browser](https://alfred.app/workflows/alfredapp/sf-symbols-browser/)
+
 将已有 SF Symbols Browser 的 UI Toolkit JSON 配置改为 TypeScript，使用 workspace 内的 `alfred-ui-types` 做静态检查。搜索、方向键导航、选中预览和回车复制名称沿用原示例。
 
 ## 构建
