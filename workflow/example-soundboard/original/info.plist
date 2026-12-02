@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>bundleid</key>
+	<string>com.alfredapp.andrew.alfredui.soundboard</string>
+	<key>connections</key>
+	<dict>
+		<key>3F2198A7-6B76-4704-A6F8-1B4975611E6B</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>C25BC0E7-28DD-4D73-B756-88C5DD3E8ADB</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
+	</dict>
+	<key>createdby</key>
+	<string>Andrew Pepperrell</string>
+	<key>description</key>
+	<string>A grid of buttons to play sounds</string>
+	<key>disabled</key>
+	<false/>
+	<key>name</key>
+	<string>Sound Board</string>
+	<key>objects</key>
+	<array>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>launchmode</key>
+				<integer>0</integer>
+				<key>path</key>
+				<string>soundboard.alfredui</string>
+				<key>stackview</key>
+				<false/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.userinterface.alfredui</string>
+			<key>uid</key>
+			<string>C25BC0E7-28DD-4D73-B756-88C5DD3E8ADB</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>argumenttype</key>
+				<integer>2</integer>
+				<key>keyword</key>
+				<string>soundboard</string>
+				<key>subtext</key>
+				<string>A grid of buttons to play sounds</string>
+				<key>text</key>
+				<string>Sound Board</string>
+				<key>withspace</key>
+				<false/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.input.keyword</string>
+			<key>uid</key>
+			<string>3F2198A7-6B76-4704-A6F8-1B4975611E6B</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+	</array>
+	<key>readme</key>
+	<string>## Usage
+
+Play macOS system sounds via the `soundboard` keyword
+
+![Keyword to launch UI](images/about/keyword.png)
+
+![UI to play sounds](images/about/ui.png)</string>
+	<key>uidata</key>
+	<dict>
+		<key>3F2198A7-6B76-4704-A6F8-1B4975611E6B</key>
+		<dict>
+			<key>xpos</key>
+			<real>80</real>
+			<key>ypos</key>
+			<real>65</real>
+		</dict>
+		<key>C25BC0E7-28DD-4D73-B756-88C5DD3E8ADB</key>
+		<dict>
+			<key>xpos</key>
+			<real>280</real>
+			<key>ypos</key>
+			<real>65</real>
+		</dict>
+	</dict>
+	<key>userconfigurationconfig</key>
+	<array/>
+	<key>version</key>
+	<string>26.1</string>
+	<key>webaddress</key>
+	<string>https://www.alfredapp.com/help/alfredui/tutorials/</string>
+</dict>
+</plist>
