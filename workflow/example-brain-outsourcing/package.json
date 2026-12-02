@@ -1,0 +1,20 @@
+{
+  "name": "example-brain-outsourcing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "pnpm run typecheck && node scripts/build.ts",
+    "test": "pnpm run build && node --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "commander": "^15.1.0"
+  },
+  "devDependencies": {
+    "alfred-ui-types": "workspace:*"
+  }
+}
