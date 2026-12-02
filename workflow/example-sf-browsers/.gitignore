@@ -1,0 +1,4 @@
+workflow/symbolsbrowser.alfredui/
+workflow/prefs.plist
+*.alfredworkflow
+.DS_Store

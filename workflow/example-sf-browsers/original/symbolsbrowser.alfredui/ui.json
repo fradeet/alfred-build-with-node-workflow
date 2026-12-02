@@ -1,0 +1,48 @@
+{
+  "log": { "level": "info", "internal": true },
+  "window": {
+    "root": {
+      "shortcuts": [
+        { "shortcut": "↑", "action": { "type": "function", "src": "symbolsList", "args": "selectup" } },
+        { "shortcut": "↓", "action": { "type": "function", "src": "symbolsList", "args": "selectdown" } },
+        { "shortcut": "←", "action": { "type": "function", "src": "symbolsList", "args": "selectprevious" } },
+        { "shortcut": "→", "action": { "type": "function", "src": "symbolsList", "args": "selectnext" } }
+      ],
+      "type": "view",
+      "layout": "border",
+      "components": [
+        {
+          "constraints": { "region": "centre" },
+          "type": "view",
+          "layout": "border",
+          "padding": 16,
+          "spacing": 16,
+          "components": [
+            "{file:components/search_field.json}",
+            "{file:components/symbols_list.json}",
+            "{file:components/symbol_name.json}"
+          ]
+        },
+        {
+          "constraints": { "region": "right" },
+          "type": "view",
+          "layout": "stack",
+          "background": { "dark": "#00000077", "light": "#ffffff77" },
+          "components": [{
+            "constraints": { "position": "top" },
+            "id": "symbolDetails",
+            "type": "view",
+            "layout": "inline",
+            "direction": "vertical",
+            "padding": 16,
+            "spacing": 32,
+            "components": [
+              "{file:components/symbol_preview.json}",
+              "{file:components/symbol_availability.json}"
+            ]
+          }]
+        }
+      ]
+    }
+  }
+}
