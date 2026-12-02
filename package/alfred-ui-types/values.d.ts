@@ -122,10 +122,11 @@ export interface Size {
  * HEX 支持 RRGGBB / RRGGBBAA；RGB 通道 0–255；HSV 为 0–359、0–100、0–100。
  * rgb() / hsv() 可附加 0–1 的透明度。
  * 保留开放字符串以容纳自定义常量；不验证色值格式或范围。
+ * 深浅色对象形式见仓库 SF Symbols Browser 示例，可分别提供两种外观下的颜色。
  * @see https://www.alfredapp.com/help/alfredui/properties/colour/
  * @example const value = 'systemOrangeColor' satisfies Colour;
  */
-export type Colour = string;
+export type Colour = string | { readonly dark: string; readonly light: string };
 
 /**
  * 图片缩放方式：保持比例适应、保持比例铺满、拉伸或原尺寸居中。

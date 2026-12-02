@@ -23,6 +23,7 @@
 已有工作流：
 
 - [`kikoeru`](workflow/kikoeru)：Kikoeru 收藏列表与 DLsite 跳转，使用 Commander.js、ky 和 Zod。
+- [`example-sf-browsers`](workflow/example-sf-browsers)：使用 TypeScript 和 `alfred-ui-types` 定义 SF Symbols Browser 界面，构建为工作流内的 `.alfredui` 配置与资源。
 
 ## 开始使用
 
