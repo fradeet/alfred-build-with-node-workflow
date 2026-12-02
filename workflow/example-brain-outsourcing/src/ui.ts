@@ -63,7 +63,7 @@ export const ui = {
         "args": "selectnone"
       }
     ],
-    "submit_prompt": {
+    "submit_prompt": [{
       "type": "script",
       "src": "scripts/cli.mjs",
       "args": [
@@ -73,7 +73,10 @@ export const ui = {
         "{var:current_chat_file}",
         "{value:promptField.text}"
       ]
-    },
+    }, {
+      "type": "json",
+      "src": "{var:submission_followup}"
+    }],
     "stream_id": null
   },
   "pulse": {

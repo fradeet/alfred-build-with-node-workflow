@@ -18,12 +18,30 @@ export function ready(text: string, clearPrompt = true): JSONActions {
   };
 }
 
+export function submissionFailed(text: string): JSONActions {
+  // No response fragment exists yet, so do not use ready() / replacelast here.
+  return {
+    sound: { src: 'Basso' },
+    variables: { submission_followup: {} },
+    update: { ids: {
+      chatArea: { text: `\n\n${text}`, behaviour: { mode: 'append', scroll: 'end' } },
+      promptField: { focus: true },
+    } },
+  };
+}
+
 export function streaming(chatFile: string, streamId: string, prompt: string, newChat: boolean): JSONActions {
   return {
     pulse: { interval: 0.1 },
-    variables: { current_chat_file: chatFile, stream_id: streamId, stop_streaming: false },
+    variables: {
+      current_chat_file: chatFile, stream_id: streamId, stop_streaming: false,
+      // The next UI action appends this separately, making only the answer replaceable.
+      submission_followup: { update: { ids: {
+        chatArea: { behaviour: { mode: 'append' }, text: '…' },
+      } } },
+    },
     update: { ids: {
-      chatArea: { behaviour: { mode: 'append' }, text: `\n\n${question(prompt)}\n\n…` },
+      chatArea: { behaviour: { mode: 'append' }, text: `\n\n${question(prompt)}\n\n` },
       submitPromptButton: {
         image: { type: 'symbol', src: 'stop.circle.fill' },
         events: [{ triggers: 'actioned', action: { type: 'json', src: { variables: { stop_streaming: true } } } }],

@@ -57,7 +57,7 @@ CLI 通过 `#!/usr/bin/env node` 启动，需要 Alfred 的 PATH 能找到 Node.
 
 ## 运行逻辑
 
-UI 的提交动作调用 `chat submit <file> <prompt>`。空白输入只提示声音；有效输入先保存用户消息，再启动独立后台进程，返回一份界面更新。后台进程通过 stdin 接收请求配置，调用 curl；密钥和请求内容不出现在进程参数或缓存配置中。
+UI 的提交动作调用 `chat submit <file> <prompt>`。有效输入先保存用户消息，再启动独立后台进程并追加问题；紧随其后的 JSON 动作通过 `submission_followup` 单独追加回答占位符，使后续 `replacelast` 只替换回答。空白输入只提示声音，提交前失败时追加错误提示并保留输入；这两种情况都会将后续动作重置为空，避免追加遗留占位符。后台进程通过 stdin 接收请求配置，调用 curl；密钥和请求内容不出现在进程参数或缓存配置中。
 
 每次请求分配独立 UUID，在 `alfred_workflow_cache/streams/<id>/` 保存流文本、进程状态和 curl 退出状态。聊天记录仍是 `alfred_workflow_data` 下的消息 JSON 数组，可读取原始历史。缓存含响应文本，应按个人聊天数据管理；当前版本保留请求缓存，直至清理 Alfred 工作流缓存。
 

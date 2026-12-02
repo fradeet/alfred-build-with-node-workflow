@@ -11,6 +11,18 @@ import { parseStream } from '../src/stream.ts';
 
 const execute = promisify(execFile);
 
+// Model MarkdownArea's documented fragment semantics, rather than only inspecting JSON.
+function applyMarkdown(fragments: string[], response: any): void {
+  const update = response.update?.ids?.chatArea;
+  if (update?.text === undefined) return;
+  switch (update.behaviour?.mode ?? 'replace') {
+    case 'replace': fragments.splice(0, fragments.length, update.text); break;
+    case 'append': fragments.push(update.text); break;
+    case 'replacelast': fragments.splice(Math.max(0, fragments.length - 1), 1, update.text); break;
+    default: assert.fail('Unexpected Markdown update mode');
+  }
+}
+
 test('SSE parser consumes complete events, CRLF, errors and DONE', () => {
   const first = 'data: {"choices":[{"delta":{"content":"你好"}}]}\r\n\r\n';
   assert.deepEqual(parseStream(first + 'data: {"choices":'), { text: '你好', finished: false });
@@ -66,7 +78,7 @@ test('isolated runtime executes UI bindings and handles streaming lifecycle', as
       return JSON.parse(result.stdout);
     } catch (error) {
       const result = error as { code: number; stdout: string };
-      if (args[1] !== 'poll' || result.code !== 1) throw error;
+      if (!['poll', 'submit'].includes(args[1]!) || result.code !== 1) throw error;
       lastExitCode = result.code;
       return JSON.parse(result.stdout);
     }
@@ -75,18 +87,26 @@ test('isolated runtime executes UI bindings and handles streaming lifecycle', as
     ? [value, ...Object.values(value).flatMap(walk)] : [];
   const components = walk(ui);
   const list = components.find(value => value.id === 'chatList' && value.type === 'dataview');
-  const submitBinding = ui.variables.submit_prompt;
+  const [submitBinding, followupBinding] = ui.variables.submit_prompt;
   assert.equal(submitBinding.src, 'scripts/cli.mjs');
+  assert.deepEqual(followupBinding, { type: 'json', src: '{var:submission_followup}' });
+  const submitArgs = (file: string, prompt: string) => submitBinding.args.map((arg: string) =>
+    arg === '{var:current_chat_file}' ? file : arg === '{value:promptField.text}' ? prompt : arg);
   const submit = (file: string, prompt: string, endpoint = '/ok') => run(
-    submitBinding.args.map((arg: string) => arg === '{var:current_chat_file}' ? file : arg === '{value:promptField.text}' ? prompt : arg),
+    submitArgs(file, prompt),
     { api_endpoint: base + endpoint },
   );
+  const applySubmission = (fragments: string[], response: any) => {
+    applyMarkdown(fragments, response);
+    applyMarkdown(fragments, response.variables.submission_followup);
+  };
   const poll = (variables: any, stop = false) => run(ui.pulse.args.map((arg: string) =>
     arg === '{var:current_chat_file}' ? variables.current_chat_file : arg === '{var:stream_id}' ? variables.stream_id : arg),
     { stop_streaming: stop ? '1' : '0' });
-  const finish = async (variables: any, stop = false) => {
+  const finish = async (variables: any, stop = false, fragments?: string[]) => {
     for (let i = 0; i < 60; i++) {
       const response = await poll(variables, stop);
+      if (fragments) applyMarkdown(fragments, response);
       if (response.pulse?.interval === 0) return response;
       await delay(40);
     }
@@ -103,7 +123,7 @@ test('isolated runtime executes UI bindings and handles streaming lifecycle', as
     });
     await t.test('first launch, blank input and missing assistant', async () => {
       assert.deepEqual((await run(list.events[0].action[0].args)).update.ids.chatList.data.src, []);
-      assert.deepEqual(await submit('', ' \n '), { sound: { src: 'Basso' } });
+      assert.deepEqual(await submit('', ' \n '), { sound: { src: 'Basso' }, variables: { submission_followup: {} } });
       await mkdir(env.alfred_workflow_data, { recursive: true });
       const path = join(env.alfred_workflow_data, 'empty.json');
       await writeFile(path, '[{"role":"user","content":"Only question"}]');
@@ -113,9 +133,16 @@ test('isolated runtime executes UI bindings and handles streaming lifecycle', as
     });
     await t.test('complete, reload, copy, context limit and duplicate pulse', async () => {
       const initial = await submit('', 'Question\nsecond line');
+      const fragments = ['Previously displayed conversation'];
+      applySubmission(fragments, initial);
+      assert.equal(fragments.length, 3);
+      assert.equal(fragments.at(-1), '…');
+      const questionFragment = fragments[1];
+      assert.ok(questionFragment!.includes('> Question  \n> second line'));
       const variables = initial.variables;
       assert.equal(initial.update.ids.chatList.data.modify.insert.src[0].uid, variables.current_chat_file);
-      const done = await finish(variables);
+      const done = await finish(variables, false, fragments);
+      assert.deepEqual(fragments, ['Previously displayed conversation', questionFragment, 'Hello 世界']);
       assert.equal(done.update.ids.chatArea.text, 'Hello 世界');
       assert.equal(done.update.ids.promptField.enabled, true);
       const history = JSON.parse(await readFile(variables.current_chat_file, 'utf8'));
@@ -127,12 +154,40 @@ test('isolated runtime executes UI bindings and handles streaming lifecycle', as
       const copyButton = components.find(value => value.id === 'chatListCopyButton');
       const copyArgs = copyButton.events[0].action[0].args.map((arg: string) => arg === '{data:uid}' ? variables.current_chat_file : arg);
       assert.equal((await run(copyArgs)).variables.last_response, 'Hello 世界');
-      await finish((await submit(variables.current_chat_file, 'Next')).variables);
+      const next = await submit(variables.current_chat_file, 'Next');
+      applySubmission(fragments, next);
+      await finish(next.variables, false, fragments);
+      assert.equal(fragments.length, 5);
+      assert.match(fragments[3]!, /Next/);
+      assert.equal(fragments[1], questionFragment);
       assert.equal(requests.at(-1)?.messages.length, 2);
       assert.equal(requests.at(-1)?.model, 'test-model');
       assert.equal(requests.at(-1)?.stream, true);
       await finish((await submit(variables.current_chat_file, '--help')).variables);
       assert.equal(requests.at(-1)?.messages.at(-1)?.content, '--help');
+    });
+    await t.test('pre-stream failures preserve loaded history, input and skip stale placeholders', async () => {
+      const path = join(env.alfred_workflow_data, 'submission-error.json');
+      for (const [endpoint, history] of [
+        ['invalid endpoint', '[{"role":"assistant","content":"Existing answer"}]'],
+        [`${base}/ok`, 'broken history'],
+      ]) {
+        await writeFile(path, history!);
+        const fragments = ['Loaded question and existing answer'];
+        const response = await run(submitArgs(path, 'Keep this draft'), { api_endpoint: endpoint });
+        assert.equal(lastExitCode, 1);
+        assert.deepEqual(response.variables.submission_followup, {});
+        assert.equal(response.update.ids.promptField.text, undefined);
+        assert.equal(response.variables.current_chat_file, undefined);
+        applySubmission(fragments, response);
+        assert.equal(fragments[0], 'Loaded question and existing answer');
+        assert.equal(fragments.length, 2);
+        assert.match(fragments[1]!, /Unable to complete chat action/);
+        assert.equal(await readFile(path, 'utf8'), history);
+      }
+      const fragments = ['Loaded history'];
+      applySubmission(fragments, await submit('', ' '));
+      assert.deepEqual(fragments, ['Loaded history']);
     });
     for (const [endpoint, expected] of [
       ['/error', 'Invalid credentials'], ['/disconnect', '[Request Failed]'],
@@ -140,8 +195,13 @@ test('isolated runtime executes UI bindings and handles streaming lifecycle', as
     ]) {
       await t.test(endpoint!, async () => {
         const initial = await submit('', 'test', endpoint);
+        const fragments: string[] = [];
+        applySubmission(fragments, initial);
+        const questionFragment = fragments[0];
         if (endpoint === '/stop') await delay(150);
-        const done = await finish(initial.variables, endpoint === '/stop');
+        const done = await finish(initial.variables, endpoint === '/stop', fragments);
+        assert.equal(fragments.length, 2);
+        assert.equal(fragments[0], questionFragment);
         assert.equal(lastExitCode, endpoint === '/stop' ? 0 : 1);
         assert.ok(done.update.ids.chatArea.text.includes(expected));
         assert.equal(done.update.ids.chatList.enabled, true);

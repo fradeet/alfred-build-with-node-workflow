@@ -3,7 +3,7 @@ import { Command, CommanderError } from 'commander';
 import type { JSONActions } from 'alfred-ui-types';
 import { fileURLToPath } from 'node:url';
 import { listChats, markdown, readChat } from './history.ts';
-import { ready } from './feedback.ts';
+import { ready, submissionFailed } from './feedback.ts';
 import { poll, runWorker, submit } from './stream.ts';
 
 function output(value: JSONActions): void { console.log(JSON.stringify(value)); }
@@ -24,7 +24,10 @@ chat.command('copy').argument('<file>').action(async (file: string) => {
   // Always clear the variable so a missing response cannot copy a previous chat's answer.
   output({ variables: { last_response: response?.content ?? '' } });
 });
-chat.command('submit').argument('<file>').argument('<prompt>').action(async (file: string, prompt: string) => output(await submit(file, prompt, fileURLToPath(import.meta.url))));
+chat.command('submit').argument('<file>').argument('<prompt>').action(async (file: string, prompt: string) => {
+  const result = await submit(file, prompt, fileURLToPath(import.meta.url));
+  output({ ...result, variables: { submission_followup: {}, ...result.variables } });
+});
 chat.command('poll').argument('<file>').argument('<stream-id>').action(async (file: string, id: string) => output(await poll(file, id)));
 cli.command('stream-worker', { hidden: true }).argument('<stream-id>').action(runWorker);
 
@@ -37,7 +40,8 @@ try {
     const message = error instanceof CommanderError ? error.message : 'Unable to complete chat action. Check configuration and chat history.';
     console.error(`[Brain Outsourcing] ${message}`);
     if (process.argv[2] === 'chat') {
-      if (process.argv[3] === 'poll' || process.argv[3] === 'submit') output(ready(message, false));
+      if (process.argv[3] === 'submit') output(submissionFailed(message));
+      else if (process.argv[3] === 'poll') output(ready(message, false));
       else output({ sound: { src: 'Basso' }, variables: { last_response: '' } });
     }
     process.exitCode = 1;
