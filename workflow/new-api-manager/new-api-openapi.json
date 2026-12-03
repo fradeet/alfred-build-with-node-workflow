@@ -256,73 +256,83 @@
                 "description": "在任务列表中选中一条记录后，使用其对外公开的 task_id 查询产物。系统访问令牌需要 usage:read 范围；管理员或 Root 可查看其他用户任务的产物，普通用户仅可查看自己的任务。返回产物元数据与 content_url，不直接返回媒体文件。未完成、未保留结果或不支持产物的任务可能返回空列表。旧视频、旧音乐结果可能分别通过 legacy_content_url、legacy_audio_clips 返回。按返回的链接打开或预览产物，保留完整查询参数；链接可能包含访问凭据，不应写入诊断日志。",
                 "x-required-scope": "usage:read",
                 "x-verification": {
-                    "date": "2026-12-03",
-                    "http_status": 200,
-                    "success": true,
+                    "date"          : "2026-12-03",
+                    "http_status"   : 200,
+                    "success"       : true,
                     "artifact_count": 1,
-                    "artifact_type": "video",
-                    "mime_type": "video/mp4",
-                    "scope": "已实测查询一条成功任务的产物列表；补充 usage:read 后由 403 ACCESS_TOKEN_SCOPE_DENIED 变为成功。未下载媒体。"
+                    "artifact_type" : "video",
+                    "mime_type"     : "video/mp4",
+                    "scope"         : "已实测查询一条成功任务的产物列表；补充 usage:read 后由 403 ACCESS_TOKEN_SCOPE_DENIED 变为成功。未下载媒体。"
                 },
                 "parameters": [
                     {
-                        "name": "task_id",
-                        "in": "path",
-                        "required": true,
+                        "name"       : "task_id",
+                        "in"         : "path",
+                        "required"   : true,
                         "description": "任务列表中的 task_id，不是数据库 id 或上游任务 ID。",
-                        "schema": {"type": "string", "minLength": 1},
-                        "example": "task_example"
+                        "schema"     : {"type": "string", "minLength": 1},
+                        "example"    : "task_example"
                     },
                     {
-                        "name": "New-Api-User",
-                        "in": "header",
-                        "required": false,
+                        "name"       : "New-Api-User",
+                        "in"         : "header",
+                        "required"   : false,
                         "description": "部分版本要求的用户标识，填写令牌所属用户 ID。当前实测实例可省略。",
-                        "schema": {"type": "integer", "minimum": 1}
+                        "schema"     : {"type": "integer", "minimum": 1}
                     }
                 ],
                 "responses": {
-                    "200": {
+                    "200"    : {
                         "description": "产物列表；客户端仍需检查 success。",
-                        "content": {
+                        "content"    : {
                             "application/json": {
-                                "schema": {
+                                "schema" : {
                                     "oneOf": [
                                         {"$ref": "#/components/schemas/ArtifactListResponse"},
-                                        {"$ref": "#/components/schemas/ErrorResponse"}
+                                        {"$ref": "#/components/schemas/ErrorResponse"       }
                                     ]
                                 },
                                 "example": {
                                     "success": true,
                                     "message": "",
-                                    "data": {
-                                        "task_id": "task_example",
-                                        "artifacts": [{
-                                            "key": "video",
-                                            "type": "video",
-                                            "mime_type": "video/mp4",
-                                            "content_url": "https://new-api.example.com/v1/tasks/task_example/artifacts/video/content?signature=example"
-                                        }]
+                                    "data"   : {
+                                        "task_id"  : "task_example",
+                                        "artifacts": [
+                                            {
+                                                "key": "video",
+                                                "type": "video",
+                                                "mime_type": "video/mp4",
+                                                "content_url": "https://new-api.example.com/v1/tasks/task_example/artifacts/video/content?signature=example"
+                                            }
+                                        ]
                                     }
                                 }
                             }
                         }
                     },
-                    "401": {
+                    "401"    : {
                         "description": "鉴权失败。",
-                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}
+                        "content"    : {
+                            "application/json": { "schema": {"$ref": "#/components/schemas/ErrorResponse"} }
+                        }
                     },
-                    "403": {
+                    "403"    : {
                         "description": "令牌缺少 usage:read，或无权读取该任务。权限范围不足时可能返回 code: ACCESS_TOKEN_SCOPE_DENIED。",
-                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}
+                        "content"    : {
+                            "application/json": { "schema": {"$ref": "#/components/schemas/ErrorResponse"} }
+                        }
                     },
-                    "404": {
+                    "404"    : {
                         "description": "任务不存在或产物不可获取。",
-                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}
+                        "content"    : {
+                            "application/json": { "schema": {"$ref": "#/components/schemas/ErrorResponse"} }
+                        }
                     },
-                    "503": {
+                    "503"    : {
                         "description": "产物插件不可用。",
-                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}
+                        "content"    : {
+                            "application/json": { "schema": {"$ref": "#/components/schemas/ErrorResponse"} }
+                        }
                     },
                     "default": {"description": "其他接口或代理错误。"}
                 }
@@ -338,13 +348,17 @@
             }
         },
         "schemas"        : {
-            "TaskStatus"      : {
+            "TaskStatus"          : {
                 "type": "string",
                 "description": "已知状态为 NOT_START（未开始）、SUBMITTED（已提交）、QUEUED（排队中）、\nIN_PROGRESS（进行中）、SUCCESS（成功）、FAILURE（失败）、UNKNOWN（未知）。\n使用字符串而非封闭枚举，允许兼容其他版本新增的状态。\n",
                 "examples": ["NOT_START", "SUBMITTED", "QUEUED", "IN_PROGRESS", "SUCCESS", "FAILURE", "UNKNOWN"]
             },
-            "UnixSeconds"     : {"type": "integer", "format": "int64", "description": "Unix 时间戳，单位为秒。尚未记录的时间可能为 0。"},
-            "TaskListResponse": {
+            "UnixSeconds"         : {
+                "type"       : "integer",
+                "format"     : "int64",
+                "description": "Unix 时间戳，单位为秒。尚未记录的时间可能为 0。"
+            },
+            "TaskListResponse"    : {
                 "type"      : "object",
                 "required"  : ["success", "message", "data"],
                 "properties": {
@@ -353,7 +367,7 @@
                     "data"   : {                                  "$ref": "#/components/schemas/TaskPage"}
                 }
             },
-            "TaskPage"        : {
+            "TaskPage"            : {
                 "type"      : "object",
                 "required"  : ["page", "page_size", "total", "items"],
                 "properties": {
@@ -363,7 +377,7 @@
                     "items"    : { "type": "array", "items": {"$ref": "#/components/schemas/Task"} }
                 }
             },
-            "Task"            : {
+            "Task"                : {
                 "type"      : "object",
                 "required"  : [
                     "id",          "created_at",  "updated_at",  "task_id",     "platform",    "user_id",
@@ -403,7 +417,7 @@
                     "root_info": {"$ref": "#/components/schemas/TaskRootInfo"}
                 }
             },
-            "TaskAdminInfo"   : {
+            "TaskAdminInfo"       : {
                 "type"       : "object",
                 "description": "仅管理员或 Root 可见；没有相应信息时省略。",
                 "properties" : {
@@ -412,7 +426,7 @@
                     "task_plugin" : {                  "$ref": "#/components/schemas/TaskPluginInfo"}
                 }
             },
-            "TaskPluginInfo"  : {
+            "TaskPluginInfo"      : {
                 "type"      : "object",
                 "required"  : ["key", "name"],
                 "properties": {
@@ -426,7 +440,7 @@
                     }
                 }
             },
-            "TaskRootInfo"    : {
+            "TaskRootInfo"        : {
                 "type"       : "object",
                 "description": "仅 Root 可见的诊断信息；没有相应信息时省略。",
                 "properties" : {
@@ -445,26 +459,29 @@
                 }
             },
             "ArtifactListResponse": {
-                "type": "object",
-                "required": ["success", "message", "data"],
+                "type"      : "object",
+                "required"  : ["success", "message", "data"],
                 "properties": {
                     "success": {"type": "boolean", "const": true},
                     "message": {"type": "string"},
-                    "data": {
-                        "type": "object",
-                        "required": ["task_id", "artifacts"],
+                    "data"   : {
+                        "type"      : "object",
+                        "required"  : ["task_id", "artifacts"],
                         "properties": {
-                            "task_id": {"type": "string"},
-                            "artifacts": {"type": "array", "items": {"$ref": "#/components/schemas/Artifact"}},
+                            "task_id"           : {"type": "string"},
+                            "artifacts"         : {
+                                "type" : "array",
+                                "items": {"$ref": "#/components/schemas/Artifact"}
+                            },
                             "legacy_content_url": {"type": "string", "format": "uri", "description": "历史视频内容链接。"},
                             "legacy_audio_clips": {
-                                "type": "array",
+                                "type" : "array",
                                 "items": {
-                                    "type": "object",
-                                    "required": ["audio_url"],
+                                    "type"      : "object",
+                                    "required"  : ["audio_url"],
                                     "properties": {
                                         "audio_url": {"type": "string", "format": "uri"},
-                                        "title": {"type": "string"}
+                                        "title"    : {"type": "string"                 }
                                     }
                                 }
                             }
@@ -472,17 +489,22 @@
                     }
                 }
             },
-            "Artifact": {
-                "type": "object",
-                "required": ["key", "type", "content_url"],
+            "Artifact"            : {
+                "type"      : "object",
+                "required"  : ["key", "type", "content_url"],
                 "properties": {
-                    "key": {"type": "string", "minLength": 1, "description": "产物在任务中的稳定标识。"},
-                    "type": {"type": "string", "examples": ["video", "audio", "image", "file"]},
-                    "mime_type": {"type": "string", "examples": ["video/mp4"]},
-                    "content_url": {"type": "string", "format": "uri", "pattern": "^https?://", "description": "可打开或预览的产物链接，可能携带签名参数。"}
+                    "key"        : {"type": "string", "minLength": 1, "description": "产物在任务中的稳定标识。"},
+                    "type"       : { "type": "string", "examples": ["video", "audio", "image", "file"] },
+                    "mime_type"  : { "type": "string", "examples": ["video/mp4"] },
+                    "content_url": {
+                        "type"       : "string",
+                        "format"     : "uri",
+                        "pattern"    : "^https?://",
+                        "description": "可打开或预览的产物链接，可能携带签名参数。"
+                    }
                 }
             },
-            "ErrorResponse"   : {
+            "ErrorResponse"       : {
                 "type"      : "object",
                 "required"  : ["success", "message"],
                 "properties": {
