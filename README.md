@@ -22,6 +22,7 @@
 
 已有工作流：
 
+- [`new-api-manager`](workflow/new-api-manager)：New API 管理员任务日志 CLI 与 Script Filter，支持分页、筛选和复制任务 ID。
 - [`kikoeru`](workflow/kikoeru)：Kikoeru 收藏列表与 DLsite 跳转，使用 Commander.js、ky 和 Zod。
 - [`example-sf-browsers`](workflow/example-sf-browsers)：使用 TypeScript 和 `alfred-ui-types` 定义 SF Symbols Browser 界面，构建为工作流内的 `.alfredui` 配置与资源。
 - [`example-brain-outsourcing`](workflow/example-brain-outsourcing)：使用 TypeScript 定义聊天界面，以 Node.js CLI 和后台 curl 实现流式对话与历史记录。

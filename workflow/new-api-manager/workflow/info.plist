@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>bundleid</key><string>top.fradeet.new-api-manager</string>
+    <key>category</key><string>Internet</string>
+    <key>createdby</key><string>fradeet</string>
+    <key>name</key><string>New API Manager</string>
+    <key>description</key><string>查看管理员任务日志并复制任务 ID</string>
+    <key>disabled</key><false/>
+    <key>version</key><string>0.1.0</string>
+    <key>connections</key>
+    <dict>
+        <key>6C72D952-1BD4-44B9-968B-392CF0A89B13</key>
+        <array>
+            <dict>
+                <key>destinationuid</key><string>0457B574-DA50-492A-A966-64FEC16DDB53</string>
+                <key>modifiers</key><integer>0</integer>
+                <key>modifiersubtext</key><string></string>
+                <key>vitoclose</key><false/>
+            </dict>
+        </array>
+    </dict>
+    <key>objects</key>
+    <array>
+        <dict>
+            <key>uid</key><string>6C72D952-1BD4-44B9-968B-392CF0A89B13</string>
+            <key>type</key><string>alfred.workflow.input.scriptfilter</string>
+            <key>version</key><integer>3</integer>
+            <key>config</key>
+            <dict>
+                <key>keyword</key><string>natask</string>
+                <key>title</key><string>New API 任务日志</string>
+                <key>subtext</key><string>查看最近 20 条任务；输入完整任务 ID 精确查询</string>
+                <key>runningsubtext</key><string>正在获取任务日志…</string>
+                <key>argumenttype</key><integer>1</integer>
+                <key>argumenttreatemptyqueryasnil</key><true/>
+                <key>argumenttrimmode</key><integer>0</integer>
+                <key>alfredfiltersresults</key><false/>
+                <key>escaping</key><integer>102</integer>
+                <key>script</key><string>exec ./cli.mjs task list --page 1 --page-size 20 --output-format alfred --task-id "${1:-}"</string>
+                <key>scriptargtype</key><integer>1</integer>
+                <key>scriptfile</key><string></string>
+                <key>type</key><integer>0</integer>
+                <key>withspace</key><true/>
+                <key>queuedelaycustom</key><integer>3</integer>
+                <key>queuedelayimmediatelyinitially</key><true/>
+                <key>queuedelaymode</key><integer>0</integer>
+                <key>queuemode</key><integer>1</integer>
+                <key>skipuniversalaction</key><true/>
+            </dict>
+        </dict>
+        <dict>
+            <key>uid</key><string>0457B574-DA50-492A-A966-64FEC16DDB53</string>
+            <key>type</key><string>alfred.workflow.output.clipboard</string>
+            <key>version</key><integer>3</integer>
+            <key>config</key>
+            <dict>
+                <key>autopaste</key><false/>
+                <key>clipboardtext</key><string>{query}</string>
+                <key>ignoredynamicplaceholders</key><true/>
+                <key>transient</key><false/>
+            </dict>
+        </dict>
+    </array>
+    <key>uidata</key>
+    <dict>
+        <key>6C72D952-1BD4-44B9-968B-392CF0A89B13</key>
+        <dict><key>xpos</key><real>40</real><key>ypos</key><real>40</real></dict>
+        <key>0457B574-DA50-492A-A966-64FEC16DDB53</key>
+        <dict><key>xpos</key><real>320</real><key>ypos</key><real>40</real></dict>
+    </dict>
+    <key>userconfigurationconfig</key>
+    <array>
+        <dict>
+            <key>variable</key><string>BASE_URL</string>
+            <key>label</key><string>New API 站点地址</string>
+            <key>type</key><string>textfield</string>
+            <key>description</key><string>站点根地址，不包含 /api 后缀</string>
+            <key>config</key>
+            <dict>
+                <key>default</key><string></string>
+                <key>placeholder</key><string>https://new-api.example.com</string>
+                <key>required</key><true/>
+                <key>trim</key><true/>
+            </dict>
+        </dict>
+        <dict>
+            <key>variable</key><string>MANAGE_TOKEN</string>
+            <key>label</key><string>系统访问令牌</string>
+            <key>type</key><string>textfield</string>
+            <key>description</key><string>管理员或 Root 系统访问令牌，仅填写令牌值</string>
+            <key>config</key>
+            <dict>
+                <key>default</key><string></string>
+                <key>placeholder</key><string></string>
+                <key>required</key><true/>
+                <key>trim</key><true/>
+            </dict>
+        </dict>
+        <dict>
+            <key>variable</key><string>USER_ID</string>
+            <key>label</key><string>管理员用户 ID（可选）</string>
+            <key>type</key><string>textfield</string>
+            <key>description</key><string>仅在服务端要求 New-Api-User 请求头时填写</string>
+            <key>config</key>
+            <dict>
+                <key>default</key><string></string>
+                <key>placeholder</key><string>1</string>
+                <key>required</key><false/>
+                <key>trim</key><true/>
+            </dict>
+        </dict>
+    </array>
+    <key>variables</key><dict><key>NODE_USE_ENV_PROXY</key><string>1</string></dict>
+    <key>readme</key>
+    <string>需要 Alfred Powerpack 和 PATH 中的 Node.js 24+。
+
+在工作流配置中填写 BASE_URL、MANAGE_TOKEN；USER_ID 仅在服务端要求时填写。
+
+输入 natask 获取最近 20 条任务；natask 后输入完整任务 ID 可精确查询。
+结果保持服务器从新到旧的顺序，每次重新请求，不缓存结果。
+回车复制任务 ID；Command-L 查看任务信息及失败原因。
+无结果或请求失败时显示不可操作的提示；请求错误详情同时写入 Alfred 调试器。
+
+构建只更新 CLI 和依赖许可证，工作流定义及本说明可在 Alfred 中维护。</string>
+</dict>
+</plist>
