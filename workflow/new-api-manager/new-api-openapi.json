@@ -3,7 +3,7 @@
     "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
     "info"             : {
         "title": "New API 管理员任务日志",
-        "version": "0.1.1",
+        "version": "0.2.0",
         "description": "供 Alfred 工作流接入的 New API 管理员任务日志接口说明。\n根据 QuantumNous/new-api 官方文档及 main 分支源码整理，并于 2026-12-03 完成一次实际部署实例的只读联调。\n文档版本不代表 New API 服务版本；实测范围及结果见接口的 x-verification。\n\n使用管理员或 Root 账号的系统访问令牌，通过 Authorization: Bearer <token> 鉴权。\n本次实测仅携带系统访问令牌，未携带 New-Api-User，鉴权成功；其他部署版本可能仍要求该头。\n系统访问令牌与模型调用 API 密钥不同。若部署版本支持令牌权限范围，还需允许该接口的读取操作。\n官方鉴权文档列出的生成入口为「个人设置 → 安全设置 → 系统访问令牌」。\n本地联调配置来自 dev_temp/.env 的 BASE_URL 和 MANAGE_TOKEN，分别对应站点地址与系统访问令牌。\n\n当前 main 分支注册的路径为 /api/task，官方接口文档写作 /api/task/。\n本次实测 /api/task 无末尾斜杠即可直接返回 HTTP 200。\n部署版本若要求末尾斜杠，请将 paths 中的 /api/task 改为 /api/task/。\n",
         "x-sources": [
             "https://docs.newapi.pro/zh/docs/api/management/tasks/task-get",
@@ -14,7 +14,8 @@
             "https://github.com/QuantumNous/new-api/blob/main/dto/task.go",
             "https://github.com/QuantumNous/new-api/blob/main/common/page_info.go",
             "https://github.com/QuantumNous/new-api/blob/main/common/gin.go",
-            "https://github.com/QuantumNous/new-api/blob/main/middleware/auth.go"
+            "https://github.com/QuantumNous/new-api/blob/main/middleware/auth.go",
+            "https://github.com/QuantumNous/new-api/blob/main/middleware/access_token_routes.go"
         ]
     },
     "servers"          : [ {"url": "https://new-api.example.com", "description": "占位地址；使用前替换为实际站点地址，不包含 /api 后缀。"} ],
@@ -26,6 +27,11 @@
                 "operationId": "listAdminTaskLogs",
                 "tags": ["AdminTaskLogs"],
                 "summary": "分页查询全部用户的任务日志",
+                "x-required-scope": "log:read",
+                "x-next-operation": {
+                    "operationId": "listTaskArtifacts",
+                    "description": "用户选中 data.items 中的一条任务后，将其 task_id 作为产物接口的路径参数；不会自动查询整页任务的产物。"
+                },
                 "x-verification": {
                     "date"    : "2026-12-03",
                     "request" : {
@@ -61,7 +67,7 @@
                     },
                     "scope"   : "一次管理员列表读取，确认无末尾斜杠路径、仅 Bearer 鉴权及分页响应字段。总数和任务状态为当次快照。未实测其他筛选条件、分页边界、错误响应或媒体制品获取。"
                 },
-                "description": "需要管理员或 Root 权限。按数据库 id 降序返回任务，筛选条件以 AND 组合。\n未提供时间参数时，后端不主动限制为今天；网页默认时间范围属于前端行为。\ntask_id、platform、action、status 和 channel_id 均为精确匹配。\n当前处理函数不读取 user_id、username 或排序参数。\n\n返回的是任务记录快照，重复调用可获取后台更新后的状态。\nprogress 为 100% 不一定表示成功，应以 status 判断。\n当前列表查询省略上游原始 data，且成功任务不返回 result_url；媒体结果需另行请求制品接口。\n本文件仅描述管理员任务列表，不包含 Midjourney 绘图日志、通用使用日志或制品接口。\n",
+                "description": "需要管理员或 Root 权限，以及系统访问令牌的 log:read 范围。按数据库 id 降序返回任务，筛选条件以 AND 组合。\n未提供时间参数时，后端不主动限制为今天；网页默认时间范围属于前端行为。\ntask_id、platform、action、status 和 channel_id 均为精确匹配。\n当前处理函数不读取 user_id、username 或排序参数。\n\n返回的是任务记录快照，重复调用可获取后台更新后的状态。\nprogress 为 100% 不一定表示成功，应以 status 判断。\n当前列表查询省略上游原始 data，且成功任务不返回 result_url；选中任务后使用其 task_id 请求 GET /api/task/{task_id}/artifacts。\n本文件不包含 Midjourney 绘图日志或通用使用日志。\n",
                 "parameters": [
                     {
                         "name": "New-Api-User",
@@ -241,6 +247,86 @@
                     "default": {"description": "其他错误；限流或反向代理可能返回无响应体或非 JSON 内容。"}
                 }
             }
+        },
+        "/api/task/{task_id}/artifacts": {
+            "get": {
+                "operationId": "listTaskArtifacts",
+                "tags": ["AdminTaskLogs"],
+                "summary": "查询所选任务的产物列表",
+                "description": "在任务列表中选中一条记录后，使用其对外公开的 task_id 查询产物。系统访问令牌需要 usage:read 范围；管理员或 Root 可查看其他用户任务的产物，普通用户仅可查看自己的任务。返回产物元数据与 content_url，不直接返回媒体文件。未完成、未保留结果或不支持产物的任务可能返回空列表。旧视频、旧音乐结果可能分别通过 legacy_content_url、legacy_audio_clips 返回。按返回的链接打开或预览产物，保留完整查询参数；链接可能包含访问凭据，不应写入诊断日志。",
+                "x-required-scope": "usage:read",
+                "x-verification": {
+                    "date": "2026-12-03",
+                    "http_status": 200,
+                    "success": true,
+                    "artifact_count": 1,
+                    "artifact_type": "video",
+                    "mime_type": "video/mp4",
+                    "scope": "已实测查询一条成功任务的产物列表；补充 usage:read 后由 403 ACCESS_TOKEN_SCOPE_DENIED 变为成功。未下载媒体。"
+                },
+                "parameters": [
+                    {
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true,
+                        "description": "任务列表中的 task_id，不是数据库 id 或上游任务 ID。",
+                        "schema": {"type": "string", "minLength": 1},
+                        "example": "task_example"
+                    },
+                    {
+                        "name": "New-Api-User",
+                        "in": "header",
+                        "required": false,
+                        "description": "部分版本要求的用户标识，填写令牌所属用户 ID。当前实测实例可省略。",
+                        "schema": {"type": "integer", "minimum": 1}
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "产物列表；客户端仍需检查 success。",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {"$ref": "#/components/schemas/ArtifactListResponse"},
+                                        {"$ref": "#/components/schemas/ErrorResponse"}
+                                    ]
+                                },
+                                "example": {
+                                    "success": true,
+                                    "message": "",
+                                    "data": {
+                                        "task_id": "task_example",
+                                        "artifacts": [{
+                                            "key": "video",
+                                            "type": "video",
+                                            "mime_type": "video/mp4",
+                                            "content_url": "https://new-api.example.com/v1/tasks/task_example/artifacts/video/content?signature=example"
+                                        }]
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "鉴权失败。",
+                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}
+                    },
+                    "403": {
+                        "description": "令牌缺少 usage:read，或无权读取该任务。权限范围不足时可能返回 code: ACCESS_TOKEN_SCOPE_DENIED。",
+                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}
+                    },
+                    "404": {
+                        "description": "任务不存在或产物不可获取。",
+                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}
+                    },
+                    "503": {
+                        "description": "产物插件不可用。",
+                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}
+                    },
+                    "default": {"description": "其他接口或代理错误。"}
+                }
+            }
         }
     },
     "components"       : {
@@ -356,6 +442,44 @@
                             "generation" : {"type": "integer", "minimum": 0}
                         }
                     }
+                }
+            },
+            "ArtifactListResponse": {
+                "type": "object",
+                "required": ["success", "message", "data"],
+                "properties": {
+                    "success": {"type": "boolean", "const": true},
+                    "message": {"type": "string"},
+                    "data": {
+                        "type": "object",
+                        "required": ["task_id", "artifacts"],
+                        "properties": {
+                            "task_id": {"type": "string"},
+                            "artifacts": {"type": "array", "items": {"$ref": "#/components/schemas/Artifact"}},
+                            "legacy_content_url": {"type": "string", "format": "uri", "description": "历史视频内容链接。"},
+                            "legacy_audio_clips": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "required": ["audio_url"],
+                                    "properties": {
+                                        "audio_url": {"type": "string", "format": "uri"},
+                                        "title": {"type": "string"}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "Artifact": {
+                "type": "object",
+                "required": ["key", "type", "content_url"],
+                "properties": {
+                    "key": {"type": "string", "minLength": 1, "description": "产物在任务中的稳定标识。"},
+                    "type": {"type": "string", "examples": ["video", "audio", "image", "file"]},
+                    "mime_type": {"type": "string", "examples": ["video/mp4"]},
+                    "content_url": {"type": "string", "format": "uri", "pattern": "^https?://", "description": "可打开或预览的产物链接，可能携带签名参数。"}
                 }
             },
             "ErrorResponse"   : {

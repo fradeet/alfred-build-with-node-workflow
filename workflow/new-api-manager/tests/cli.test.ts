@@ -34,7 +34,7 @@ async function run(args: string[], environment: NodeJS.ProcessEnv = {}, cwd = ro
 async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'new-api-manager-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const state = { mode: 'ok', requests: [] as { url: URL; authorization?: string; userId?: string }[] };
+  const state = { mode: 'ok', artifactMode: 'ok', requests: [] as { url: URL; authorization?: string; userId?: string }[] };
   const server = createServer((request, response) => {
     const url = new URL(request.url!, 'http://localhost');
     state.requests.push({
@@ -43,6 +43,34 @@ async function fixture(t: TestContext) {
       ...(request.headers['new-api-user'] ? { userId: String(request.headers['new-api-user']) } : {}),
     });
     response.setHeader('content-type', 'application/json');
+    const artifactPath = url.pathname.match(/\/api\/task\/(.+)\/artifacts$/);
+    if (artifactPath) {
+      const taskId = decodeURIComponent(artifactPath[1]!);
+      if (['401', '403', '404'].includes(state.artifactMode)) {
+        response.statusCode = Number(state.artifactMode);
+        response.end(JSON.stringify({ success: false, code: 'ACCESS_TOKEN_SCOPE_DENIED', message: 'fake-admin-token' }));
+        return;
+      }
+      if (state.artifactMode === 'business') {
+        response.end(JSON.stringify({ success: false, code: 'ACCESS_TOKEN_SCOPE_DENIED', message: 'fake-admin-token' }));
+        return;
+      }
+      const contentURL = `http://${request.headers.host}/v1/tasks/${encodeURIComponent(taskId)}/artifacts/video/content?signature=fake-signed-link&expires=123`;
+      response.end(JSON.stringify({
+        success: true, message: '', data: {
+          task_id: state.artifactMode === 'mismatch' ? 'wrong-task' : taskId,
+          artifacts: ['empty', 'legacy'].includes(state.artifactMode) ? [] : [{
+            key: 'video', type: 'video', mime_type: 'video/mp4',
+            content_url: state.artifactMode === 'unsafe' ? 'javascript:alert(1)' : contentURL,
+          }],
+          ...(state.artifactMode === 'legacy' ? {
+            legacy_content_url: contentURL,
+            legacy_audio_clips: [{ audio_url: `http://${request.headers.host}/clip.mp3`, title: 'Legacy song' }],
+          } : {}),
+        },
+      }));
+      return;
+    }
     if (state.mode === '401' || state.mode === '403' || state.mode === '503'
       || (state.mode === 'retry' && state.requests.length === 1)) {
       response.statusCode = state.mode === '401' ? 401 : state.mode === '403' ? 403 : 503;
@@ -93,7 +121,7 @@ function feedback(result: Awaited<ReturnType<typeof run>>) {
 }
 
 test('all help levels work without configuration; parser errors honor output contracts', async () => {
-  for (const args of [[], ['--help'], ['task', '--help'], ['task', 'list', '--help']]) {
+  for (const args of [[], ['--help'], ['task', '--help'], ['task', 'list', '--help'], ['task', 'artifacts', '--help']]) {
     const result = await run(args);
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /Usage:/);
@@ -105,6 +133,7 @@ test('all help levels work without configuration; parser errors honor output con
     ['task', 'list', '--page', '1.5'], ['task', 'list', '--channel-id', '-1'],
     ['task', 'list', '--status'], ['task', 'list', '--output-format', 'csv'],
     ['task', 'list', '--unknown'],
+    ['task', 'artifacts'], ['task', 'artifacts', ''], ['task', 'artifacts', 'id', 'extra'],
   ]) {
     const result = await run(args);
     assert.equal(result.code, 1, args.join(' '));
@@ -149,7 +178,11 @@ test('Alfred keeps server order, returns task IDs and includes complete failure 
   assert.equal(result.code, 0, result.stderr);
   const output = feedback(result);
   assert.equal(output.skipknowledge, true);
-  assert.deepEqual(output.items.map((item: { arg: string }) => item.arg), ['task_queue', 'task_failed']);
+  assert.deepEqual(output.items.map((item: { arg: string[] }) => item.arg), [
+    ['task', 'artifacts', 'task_queue', '--output-format', 'alfred'],
+    ['task', 'artifacts', 'task_failed', '--output-format', 'alfred'],
+  ]);
+  assert.equal(output.items[0].mods.cmd.arg, 'task_queue');
   assert.match(output.items[0].title, /^🟡 (?:\d+h )?(?:\d+m )?\d+s · requested-model$/);
   assert.match(output.items[0].subtitle, /^\d{2}\/\d{2}\/\d{4},? \d{2}:\d{2}:\d{2} · Sample Plugin · tester$/);
   assert.equal(output.items[1].title, '🔴 42s · upstream-model');
@@ -231,28 +264,93 @@ test('standalone runtime executes the actual plist Script Filter and preserves c
   const plist = spawnSync('python3', ['-c', 'import json,plistlib,sys; print(json.dumps(plistlib.load(open(sys.argv[1],"rb"))))', join(runtime, 'info.plist')], { encoding: 'utf8' });
   assert.equal(plist.status, 0, plist.stderr);
   const workflow = JSON.parse(plist.stdout);
-  const filter = workflow.objects.find((object: { type: string }) => object.type === 'alfred.workflow.input.scriptfilter');
+  const filter = workflow.objects.find((object: { config?: { keyword?: string } }) => object.config?.keyword === 'natask');
   const destination = workflow.objects.find((object: { uid: string }) => object.uid === workflow.connections[filter.uid][0].destinationuid);
+  const copyConnection = workflow.connections[filter.uid].find((connection: { modifiers: number }) => connection.modifiers === 1048576);
+  const clipboard = workflow.objects.find((object: { uid: string }) => object.uid === copyConnection.destinationuid);
+  const openURL = workflow.objects.find((object: { uid: string }) => object.uid === workflow.connections[destination.uid][0].destinationuid);
   assert.equal(filter.config.alfredfiltersresults, false);
   assert.equal(filter.config.scriptargtype, 1);
   assert.equal(filter.config.type, 0);
-  assert.equal(destination.type, 'alfred.workflow.output.clipboard');
-  assert.equal(destination.config.clipboardtext, '{query}');
+  assert.equal(destination.type, 'alfred.workflow.input.scriptfilter');
+  assert.equal(destination.config.type, 8);
+  assert.equal(destination.config.scriptargtype, 1);
+  assert.equal(clipboard.type, 'alfred.workflow.output.clipboard');
+  assert.equal(clipboard.config.clipboardtext, '{query}');
   const result = await run(['-c', filter.config.script, 'script-filter', ''], env, runtime, '/bin/bash');
   assert.equal(result.code, 0, result.stderr);
   const output = feedback(result);
-  assert.equal(output.items[0].arg, task.task_id);
-  assert.equal(destination.config.clipboardtext.replace('{query}', output.items[0].arg), task.task_id);
+  assert.equal(output.items[0].arg[2], task.task_id);
+  assert.equal(clipboard.config.clipboardtext.replace('{query}', output.items[0].mods.cmd.arg), task.task_id);
   assert.equal(state.requests.at(-1)!.url.searchParams.get('task_id'), null);
   assert.equal(state.requests.at(-1)!.url.searchParams.get('page_size'), '20');
+  const artifacts = await run(output.items[0].arg, env, runtime, join(runtime, destination.config.scriptfile));
+  assert.equal(artifacts.code, 0, artifacts.stderr);
+  const artifact = feedback(artifacts).items[0];
+  assert.equal(state.requests.at(-1)!.url.pathname, `/api/task/${task.task_id}/artifacts`);
+  assert.equal(openURL.type, 'alfred.workflow.action.openurl');
+  assert.equal(openURL.config.skipqueryencode, true);
+  assert.equal(openURL.config.url.replace('{query}', artifact.arg), artifact.quicklookurl);
+  assert.match(artifact.arg, /\?signature=fake-signed-link&expires=123$/);
   const query = 'task_带 空格 " $literal';
   const searched = await run(['-c', filter.config.script, 'script-filter', query], env, runtime, '/bin/bash');
   assert.equal(searched.code, 0, searched.stderr);
   assert.equal(state.requests.at(-1)!.url.searchParams.get('task_id'), query);
   const direct = await run(['task', 'list', '--output-format', 'alfred'], env, directory, join(runtime, 'cli.mjs'));
   assert.equal(direct.code, 0, direct.stderr);
-  assert.equal(feedback(direct).items[0].arg, task.task_id);
+  assert.equal(feedback(direct).items[0].arg[2], task.task_id);
   const missing = await run(['-c', filter.config.script, 'script-filter', ''], { ...env, MANAGE_TOKEN: '' }, runtime, '/bin/bash');
   assert.equal(missing.code, 1);
   assert.equal(feedback(missing).items[0].valid, false);
+});
+
+test('artifact requests preserve task IDs, auth headers and signed content URLs', async (t) => {
+  const { environment, state } = await fixture(t);
+  const taskId = 'task_with 空格/%';
+  const result = await run(['--debug', 'task', 'artifacts', taskId, '--output-format', 'alfred'], { ...environment, USER_ID: '7' });
+  assert.equal(result.code, 0, result.stderr);
+  const output = feedback(result);
+  assert.equal(output.items[0].title, 'Video · video');
+  assert.equal(output.items[0].quicklookurl, output.items[0].arg);
+  assert.match(output.items[0].arg, /\?signature=fake-signed-link&expires=123$/);
+  assert.equal(state.requests[0]!.url.pathname, `/api/task/${encodeURIComponent(taskId)}/artifacts`);
+  assert.equal(state.requests[0]!.authorization, 'Bearer fake-admin-token');
+  assert.equal(state.requests[0]!.userId, '7');
+  assert(!result.stderr.includes('fake-signed-link'));
+  assert(!result.stderr.includes('fake-admin-token'));
+  const json = await run(['task', 'artifacts', taskId], environment);
+  assert.equal(json.code, 0, json.stderr);
+  assert.equal(JSON.parse(json.stdout).data.task_id, taskId);
+});
+
+test('artifact empty states, legacy results and permission errors retain their output contracts', async (t) => {
+  const { environment, state } = await fixture(t);
+  state.artifactMode = 'empty';
+  const empty = await run(['task', 'artifacts', 'task_queue', '--output-format', 'alfred'], environment);
+  assert.equal(empty.code, 0);
+  assert.equal(feedback(empty).items[0].title, 'No artifacts available');
+  assert.equal(feedback(empty).items[0].valid, false);
+  state.artifactMode = 'legacy';
+  const legacy = await run(['task', 'artifacts', 'task_queue', '--output-format', 'alfred'], environment);
+  assert.equal(legacy.code, 0, legacy.stderr);
+  assert.deepEqual(feedback(legacy).items.map((item: { title: string }) => item.title), ['Video', 'Legacy song']);
+  for (const mode of ['401', '403', '404', 'business', 'unsafe', 'mismatch']) {
+    state.artifactMode = mode;
+    const before = state.requests.length;
+    const result = await run(['task', 'artifacts', 'task_queue', '--output-format', 'alfred'], environment);
+    assert.equal(result.code, 1, mode);
+    assert.equal(state.requests.length - before, 1);
+    assert.equal(feedback(result).items[0].title, 'Unable to load task artifacts');
+    assert.equal(feedback(result).items[0].valid, false);
+    if (mode === '403' || mode === 'business') assert.match(feedback(result).items[0].subtitle, /usage:read/);
+    assert(!`${result.stdout}${result.stderr}`.includes('fake-admin-token'));
+    assert(!`${result.stdout}${result.stderr}`.includes('fake-signed-link'));
+  }
+  state.artifactMode = '403';
+  const jsonError = await run(['task', 'artifacts', 'task_queue'], environment);
+  assert.equal(jsonError.code, 1);
+  assert.equal(jsonError.stdout, '');
+  state.mode = '403';
+  const taskError = await run(['task', 'list', '--output-format', 'alfred'], environment);
+  assert.match(feedback(taskError).items[0].subtitle, /log:read/);
 });

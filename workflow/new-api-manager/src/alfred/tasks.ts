@@ -63,16 +63,17 @@ export function taskFeedback(page: TaskPage): ScriptFilter {
           dateLabel(task.submit_time), plugin, user,
           ...(task.fail_reason ? [`Failure reason: ${task.fail_reason.replace(/\s+/g, ' ')}`] : []),
         ].join(' · '),
-        arg: task.task_id,
+        arg: ['task', 'artifacts', task.task_id, '--output-format', 'alfred'],
+        mods: { cmd: { arg: task.task_id, subtitle: 'Copy task ID' } },
         text: { copy: task.task_id, largetype: detail },
       };
     }),
   };
 }
 
-export function errorFeedback(message: string): ScriptFilter {
+export function errorFeedback(message: string, resource = 'task logs'): ScriptFilter {
   return {
     cache: { seconds: 0 },
-    items: [{ title: 'Unable to load task logs', subtitle: message, valid: false }],
+    items: [{ title: `Unable to load ${resource}`, subtitle: message, valid: false }],
   };
 }

@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-import { Command, CommanderError, InvalidArgumentError, Option } from 'commander';
+import { Argument, Command, CommanderError, InvalidArgumentError, Option } from 'commander';
 import { listTasks, type TaskQuery } from './api/tasks.ts';
 import { taskFeedback, errorFeedback } from './alfred/tasks.ts';
 import { loadConfig } from './config.ts';
 import { errorMessage } from './errors.ts';
+import { listArtifacts } from './api/artifacts.ts';
+import { artifactFeedback } from './alfred/artifacts.ts';
 
 function integer(minimum: number, maximum = Number.MAX_SAFE_INTEGER) {
   return (value: string): number => {
@@ -45,6 +47,19 @@ task.command('list')
     console.log(JSON.stringify(outputFormat === 'alfred' ? taskFeedback(result.data) : result));
   });
 
+task.command('artifacts')
+  .description('List the artifacts of a selected task')
+  .addArgument(new Argument('<task-id>', 'Public task ID').argParser((value: string) => {
+    if (!value.trim()) throw new InvalidArgumentError('Task ID must not be empty.');
+    return value.trim();
+  }))
+  .addOption(new Option('--output-format <format>', 'Output format').choices(['json', 'alfred']).default('json'))
+  .action(async (taskId: string, { outputFormat }: { outputFormat: 'json' | 'alfred' }, command: Command) => {
+    const options = command.optsWithGlobals<{ envFile?: string; debug?: boolean }>();
+    const result = await listArtifacts(loadConfig(options.envFile), taskId, options.debug || process.env.alfred_debug === '1');
+    console.log(JSON.stringify(outputFormat === 'alfred' ? artifactFeedback(result.data) : result));
+  });
+
 try {
   if (process.argv.length <= 2) cli.outputHelp();
   else await cli.parseAsync(process.argv);
@@ -57,7 +72,7 @@ try {
     const flags = end === -1 ? args : args.slice(0, end);
     const alfred = flags.some((arg, index) => arg === '--output-format=alfred'
       || (arg === '--output-format' && flags[index + 1] === 'alfred'));
-    if (alfred) console.log(JSON.stringify(errorFeedback(message)));
+    if (alfred) console.log(JSON.stringify(errorFeedback(message, flags.includes('artifacts') ? 'task artifacts' : 'task logs')));
     process.exitCode = 1;
   }
 }

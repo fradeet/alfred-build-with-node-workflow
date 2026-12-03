@@ -1,7 +1,7 @@
-import ky from 'ky';
 import { z } from 'zod';
 import type { Config } from '../config.ts';
 import { AppError } from '../errors.ts';
+import { getJSON } from './client.ts';
 
 const timestamp = z.number().int().nonnegative();
 export const taskSchema = z.object({
@@ -68,23 +68,6 @@ export async function listTasks(config: Config, query: TaskQuery, debug = false)
   for (const [name, value] of Object.entries(filters)) {
     if (value !== undefined && value !== '') searchParams.set(name, String(value));
   }
-  const headers: Record<string, string> = { authorization: `Bearer ${config.token}`, accept: 'application/json' };
-  if (config.userId) headers['New-Api-User'] = config.userId;
-  const client = ky.create({
-    baseUrl: `${config.baseUrl}/`,
-    headers,
-    redirect: 'error',
-    timeout: 10_000,
-    totalTimeout: 15_000,
-    retry: { limit: 1, methods: ['get'], statusCodes: [408, 429, 500, 502, 503, 504] },
-    hooks: {
-      beforeRequest: [() => { if (debug) console.error('[HTTP] GET /api/task'); }],
-      afterResponse: [({ response }) => { if (debug) console.error(`[HTTP] ${response.status}`); }],
-    },
-  });
-  const body = await client.get('api/task', { searchParams }).json<unknown>();
-  if (typeof body === 'object' && body !== null && 'success' in body && body.success === false) {
-    throw new AppError('The API reported a failure. Check token permissions, account status, and site configuration.');
-  }
+  const body = await getJSON(config, 'api/task', 'log:read', debug, searchParams);
   return responseSchema.parse(body);
 }
