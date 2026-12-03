@@ -1,0 +1,304 @@
+{
+    "openapi"          : "3.1.0",
+    "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+    "info"             : {
+        "title": "New API 管理员任务日志",
+        "version": "0.1.0",
+        "description": "供 Alfred 工作流接入的 New API 管理员任务日志接口说明。\n根据 QuantumNous/new-api 官方文档及 main 分支源码整理，核对日期为 2026-12-03。\n文档版本不代表 New API 服务版本；尚未连接实际部署实例验证。\n\n使用管理员或 Root 账号的系统访问令牌，通过 Authorization: Bearer <token> 鉴权。\n系统访问令牌与模型调用 API 密钥不同。若部署版本支持令牌权限范围，还需允许该接口的读取操作。\n官方鉴权文档列出的生成入口为「个人设置 → 安全设置 → 系统访问令牌」。\n\n当前 main 分支注册的路径为 /api/task，官方接口文档写作 /api/task/。\n本文件采用源码路径；部署版本若要求末尾斜杠，请将 paths 中的 /api/task 改为 /api/task/。\n不假定所有部署均支持两种写法或会自动重定向。\n",
+        "x-sources": [
+            "https://docs.newapi.pro/zh/docs/api/management/tasks/task-get",
+            "https://docs.newapi.pro/zh/docs/api/management/auth",
+            "https://github.com/QuantumNous/new-api/blob/main/router/api-router.go",
+            "https://github.com/QuantumNous/new-api/blob/main/controller/task.go",
+            "https://github.com/QuantumNous/new-api/blob/main/model/task.go",
+            "https://github.com/QuantumNous/new-api/blob/main/dto/task.go",
+            "https://github.com/QuantumNous/new-api/blob/main/common/page_info.go",
+            "https://github.com/QuantumNous/new-api/blob/main/common/gin.go",
+            "https://github.com/QuantumNous/new-api/blob/main/middleware/auth.go"
+        ]
+    },
+    "servers"          : [ {"url": "https://new-api.example.com", "description": "占位地址；使用前替换为实际站点地址，不包含 /api 后缀。"} ],
+    "tags"             : [ {"name": "AdminTaskLogs", "description": "管理员查看全部用户的视频、音乐等异步任务记录。"} ],
+    "security"         : [ {"SystemAccessToken": []} ],
+    "paths"            : {
+        "/api/task": {
+            "get": {
+                "operationId": "listAdminTaskLogs",
+                "tags": ["AdminTaskLogs"],
+                "summary": "分页查询全部用户的任务日志",
+                "description": "需要管理员或 Root 权限。按数据库 id 降序返回任务，筛选条件以 AND 组合。\n未提供时间参数时，后端不主动限制为今天；网页默认时间范围属于前端行为。\ntask_id、platform、action、status 和 channel_id 均为精确匹配。\n当前处理函数不读取 user_id、username 或排序参数。\n\n返回的是任务记录快照，重复调用可获取后台更新后的状态。\nprogress 为 100% 不一定表示成功，应以 status 判断。\n当前列表查询省略上游原始 data，且成功任务不返回 result_url；媒体结果需另行请求制品接口。\n本文件仅描述管理员任务列表，不包含 Midjourney 绘图日志、通用使用日志或制品接口。\n",
+                "parameters": [
+                    {
+                        "name": "New-Api-User",
+                        "in": "header",
+                        "required": false,
+                        "description": "兼容部分部署版本的用户标识头。若携带，必须为系统访问令牌所属管理员的用户 ID，\n不能填写待查询用户的 ID。官方鉴权文档说明部分接口要求此头；接入时可始终携带。\n",
+                        "schema": {"type": "integer", "minimum": 1},
+                        "example": 1
+                    },
+                    {
+                        "name"       : "p",
+                        "in"         : "query",
+                        "description": "页码，从 1 开始。",
+                        "schema"     : {"type": "integer", "minimum": 1, "default": 1},
+                        "example"    : 1
+                    },
+                    {
+                        "name"       : "page_size",
+                        "in"         : "query",
+                        "description": "每页条数。建议显式传入 20；省略时使用服务端配置的默认值。\n服务端会将超过 100 的正整数截为 100。\n",
+                        "schema"     : {"type": "integer", "minimum": 1, "maximum": 100},
+                        "example"    : 20
+                    },
+                    {
+                        "name"       : "task_id",
+                        "in"         : "query",
+                        "description": "对外公开的完整任务 ID，精确匹配；不是数据库 id 或 Root 诊断中的上游任务 ID。",
+                        "schema"     : {"type": "string"},
+                        "example"    : "task_example"
+                    },
+                    {
+                        "name"       : "status",
+                        "in"         : "query",
+                        "description": "任务状态，精确匹配。省略时不限制状态。",
+                        "schema"     : {"$ref": "#/components/schemas/TaskStatus"},
+                        "example"    : "FAILURE"
+                    },
+                    {
+                        "name"       : "platform",
+                        "in"         : "query",
+                        "description": "平台标识，精确匹配。按实例返回的 platform 值填写。",
+                        "schema"     : {"type": "string"},
+                        "example"    : "suno"
+                    },
+                    {
+                        "name"       : "action",
+                        "in"         : "query",
+                        "description": "操作类型，精确匹配。按实例返回的 action 值填写。",
+                        "schema"     : {"type": "string"}
+                    },
+                    {
+                        "name"       : "channel_id",
+                        "in"         : "query",
+                        "description": "处理任务的渠道 ID，精确匹配。",
+                        "schema"     : {"type": "integer", "minimum": 1},
+                        "example"    : 12
+                    },
+                    {
+                        "name"       : "start_timestamp",
+                        "in"         : "query",
+                        "description": "提交时间下限，Unix 秒，包含边界。省略或为 0 时不限制下限。",
+                        "schema"     : {"type": "integer", "format": "int64", "minimum": 0}
+                    },
+                    {
+                        "name"       : "end_timestamp",
+                        "in"         : "query",
+                        "description": "提交时间上限，Unix 秒，包含边界。省略或为 0 时不限制上限。",
+                        "schema"     : {"type": "integer", "format": "int64", "minimum": 0}
+                    }
+                ],
+                "responses": {
+                    "200"    : {
+                        "description": "正常响应。客户端仍需检查 success，兼容以 HTTP 200 返回业务错误的部署版本。\n无匹配任务时成功响应的 data.items 为 []，data.total 为 0。\n",
+                        "content": {
+                            "application/json": {
+                                "schema"  : {
+                                    "oneOf": [
+                                        {"$ref": "#/components/schemas/TaskListResponse"},
+                                        {"$ref": "#/components/schemas/ErrorResponse"   }
+                                    ]
+                                },
+                                "examples": {
+                                    "failedTask": {
+                                        "summary": "失败任务（虚构示例）",
+                                        "value"  : {
+                                            "success": true,
+                                            "message": "",
+                                            "data"   : {
+                                                "page"     : 1,
+                                                "page_size": 20,
+                                                "total"    : 1,
+                                                "items"    : [
+                                                    {
+                                                        "id"         : 1001,
+                                                        "created_at" : 1796256000,
+                                                        "updated_at" : 1796256060,
+                                                        "task_id"    : "task_example",
+                                                        "platform"   : "suno",
+                                                        "user_id"    : 8,
+                                                        "username"   : "example_user",
+                                                        "group"      : "default",
+                                                        "channel_id" : 12,
+                                                        "quota"      : 0,
+                                                        "action"     : "GENERATE",
+                                                        "status"     : "FAILURE",
+                                                        "fail_reason": "Example: upstream task failed",
+                                                        "submit_time": 1796256000,
+                                                        "start_time" : 1796256005,
+                                                        "finish_time": 1796256060,
+                                                        "progress"   : "100%",
+                                                        "properties" : {},
+                                                        "data"       : null
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "empty"     : {
+                                        "summary": "无匹配任务",
+                                        "value"  : {
+                                            "success": true,
+                                            "message": "",
+                                            "data"   : {"page": 1, "page_size": 20, "total": 0, "items": []}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401"    : {
+                        "description": "身份凭据无效、失效，或账号不可用。具体错误码随版本变化。",
+                        "content"    : {
+                            "application/json": { "schema": {"$ref": "#/components/schemas/ErrorResponse"} }
+                        }
+                    },
+                    "403"    : {
+                        "description": "账号不具备管理员权限，或系统访问令牌不允许读取此接口。",
+                        "content"    : {
+                            "application/json": { "schema": {"$ref": "#/components/schemas/ErrorResponse"} }
+                        }
+                    },
+                    "default": {"description": "其他错误；限流或反向代理可能返回无响应体或非 JSON 内容。"}
+                }
+            }
+        }
+    },
+    "components"       : {
+        "securitySchemes": {
+            "SystemAccessToken": {
+                "type"       : "http",
+                "scheme"     : "bearer",
+                "description": "管理员或 Root 账号的系统访问令牌。在授权输入框中仅填写令牌值。"
+            }
+        },
+        "schemas"        : {
+            "TaskStatus"      : {
+                "type": "string",
+                "description": "已知状态为 NOT_START（未开始）、SUBMITTED（已提交）、QUEUED（排队中）、\nIN_PROGRESS（进行中）、SUCCESS（成功）、FAILURE（失败）、UNKNOWN（未知）。\n使用字符串而非封闭枚举，允许兼容其他版本新增的状态。\n",
+                "examples": ["NOT_START", "SUBMITTED", "QUEUED", "IN_PROGRESS", "SUCCESS", "FAILURE", "UNKNOWN"]
+            },
+            "UnixSeconds"     : {"type": "integer", "format": "int64", "description": "Unix 时间戳，单位为秒。尚未记录的时间可能为 0。"},
+            "TaskListResponse": {
+                "type"      : "object",
+                "required"  : ["success", "message", "data"],
+                "properties": {
+                    "success": {"type": "boolean", "const": true                                         },
+                    "message": {"type": "string"                                                         },
+                    "data"   : {                                  "$ref": "#/components/schemas/TaskPage"}
+                }
+            },
+            "TaskPage"        : {
+                "type"      : "object",
+                "required"  : ["page", "page_size", "total", "items"],
+                "properties": {
+                    "page"     : {"type": "integer", "minimum": 1},
+                    "page_size": {"type": "integer", "minimum": 1, "maximum": 100},
+                    "total"    : {"type": "integer", "minimum": 0, "description": "符合筛选条件的任务总数。"},
+                    "items"    : { "type": "array", "items": {"$ref": "#/components/schemas/Task"} }
+                }
+            },
+            "Task"            : {
+                "type"      : "object",
+                "required"  : [
+                    "id",          "created_at",  "updated_at",  "task_id",     "platform",    "user_id",
+                    "group",       "channel_id",  "quota",       "action",      "status",      "fail_reason",
+                    "submit_time", "start_time",  "finish_time", "progress",    "properties",  "data"
+                ],
+                "properties": {
+                    "id": {"type": "integer", "format": "int64", "description": "数据库记录 ID，用于排序；与 task_id 不同。"},
+                    "created_at": {"$ref": "#/components/schemas/UnixSeconds"},
+                    "updated_at": {"$ref": "#/components/schemas/UnixSeconds"},
+                    "task_id": {"type": "string", "description": "对外公开的任务 ID。"},
+                    "platform": {"type": "string"},
+                    "user_id": {"type": "integer"},
+                    "username": {"type": "string", "description": "管理员列表尝试补全用户名，无法补全时可能省略。"},
+                    "group": {"type": "string", "description": "任务使用的分组。"},
+                    "channel_id": {"type": "integer"},
+                    "quota": {"type": "integer", "description": "任务记录的内部额度值；金额换算依站点配置决定。"},
+                    "action": {"type": "string", "description": "操作类型；具体取值依平台和部署版本变化。"},
+                    "status": {"$ref": "#/components/schemas/TaskStatus"},
+                    "fail_reason": {"type": "string", "description": "失败原因，可能为空字符串。"},
+                    "submit_time": {"$ref": "#/components/schemas/UnixSeconds"},
+                    "start_time": {"$ref": "#/components/schemas/UnixSeconds"},
+                    "finish_time": {"$ref": "#/components/schemas/UnixSeconds"},
+                    "progress": {"type": "string", "description": "如 0%、30%、100%；不可单独用于判断任务是否成功或结束。"},
+                    "properties": {"description": "任务扩展属性，结构依平台和版本变化，可为 null。"},
+                    "data": {"description": "上游原始 JSON 数据；当前列表查询省略该列，通常返回 null。客户端不应依赖该字段获取媒体结果。"},
+                    "result_url": {"type": "string", "description": "兼容部分版本的结果地址；当前成功任务列表会清空并省略此字段。"},
+                    "legacy_video_available": {
+                        "type"       : "boolean",
+                        "description": "是否存在可通过制品接口获取的历史视频结果。为 false 时可能省略。"
+                    },
+                    "result_discarded": {
+                        "type"       : "boolean",
+                        "description": "结果是否未保留；为 true 时不应提供制品获取入口。为 false 时可能省略。"
+                    },
+                    "admin_info": {"$ref": "#/components/schemas/TaskAdminInfo"},
+                    "root_info": {"$ref": "#/components/schemas/TaskRootInfo"}
+                }
+            },
+            "TaskAdminInfo"   : {
+                "type"       : "object",
+                "description": "仅管理员或 Root 可见；没有相应信息时省略。",
+                "properties" : {
+                    "request_id"  : {"type": "string"                                               },
+                    "request_path": {"type": "string"                                               },
+                    "task_plugin" : {                  "$ref": "#/components/schemas/TaskPluginInfo"}
+                }
+            },
+            "TaskPluginInfo"  : {
+                "type"      : "object",
+                "required"  : ["key", "name"],
+                "properties": {
+                    "key"    : {"type": "string", "description": "插件标识，不是访问密钥。"},
+                    "name"   : {"type": "string"},
+                    "version": {"type": "string"},
+                    "author" : {
+                        "type"      : "object",
+                        "required"  : ["name"],
+                        "properties": { "name": {"type": "string"}, "url": {"type": "string"} }
+                    }
+                }
+            },
+            "TaskRootInfo"    : {
+                "type"       : "object",
+                "description": "仅 Root 可见的诊断信息；没有相应信息时省略。",
+                "properties" : {
+                    "upstream_task_id": {"type": "string"},
+                    "node_name"       : {"type": "string"},
+                    "task_plugin"     : {
+                        "type"      : "object",
+                        "required"  : ["key", "version", "api_version", "generation"],
+                        "properties": {
+                            "key"        : {"type": "string"               },
+                            "version"    : {"type": "string"               },
+                            "api_version": {"type": "integer"              },
+                            "generation" : {"type": "integer", "minimum": 0}
+                        }
+                    }
+                }
+            },
+            "ErrorResponse"   : {
+                "type"      : "object",
+                "required"  : ["success", "message"],
+                "properties": {
+                    "success"       : {"type": "boolean", "const": false},
+                    "message"       : {"type": "string", "description": "可读错误信息，文本和语言可能随部署版本变化。"},
+                    "code"          : {"type": "string", "description": "部分版本返回的错误码。"},
+                    "message_key"   : {"type": "string", "description": "部分版本返回的国际化消息键。"},
+                    "message_params": {"type": "object", "additionalProperties": true}
+                }
+            }
+        }
+    }
+}
