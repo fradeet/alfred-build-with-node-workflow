@@ -40,11 +40,14 @@ export function taskFeedback(page: TaskPage): ScriptFilter {
       const status = statusLabels[task.status] ?? task.status;
       const user = task.username || `#${task.user_id}`;
       const plugin = task.admin_info?.task_plugin?.name?.trim() || 'Unknown plugin';
+      const model = task.properties?.origin_model_name?.trim()
+        || task.properties?.upstream_model_name?.trim() || 'Unknown model';
       const duration = durationLabel(task, now);
       const detail = [
         `Task ID: ${task.task_id}`,
         `Status: ${status} (${task.status}) · ${task.progress || '—'}`,
         `Platform: ${task.platform || '—'} · Action: ${task.action || 'Not provided'}`,
+        `Model: ${model}`,
         `Plugin: ${plugin}`,
         `User: ${user} (#${task.user_id}) · Channel: #${task.channel_id}`,
         `Submitted: ${dateLabel(task.submit_time)}`,
@@ -55,9 +58,9 @@ export function taskFeedback(page: TaskPage): ScriptFilter {
       ].join('\n');
       return {
         uid: `task-${task.id}`,
-        title: `${task.status === 'FAILURE' ? '🔴' : task.status === 'SUCCESS' ? '🟢' : '🟡'} ${duration}`,
+        title: `${task.status === 'FAILURE' ? '🔴' : task.status === 'SUCCESS' ? '🟢' : '🟡'} ${duration} · ${model}`,
         subtitle: [
-          plugin, user, dateLabel(task.submit_time),
+          dateLabel(task.submit_time), plugin, user,
           ...(task.fail_reason ? [`Failure reason: ${task.fail_reason.replace(/\s+/g, ' ')}`] : []),
         ].join(' · '),
         arg: task.task_id,

@@ -54,7 +54,10 @@ async function fixture(t: TestContext) {
       response.end(JSON.stringify({ success: false, message: 'fake-admin-token upstream-secret' }));
       return;
     }
-    let items: unknown = [task, { ...task, id: 438, task_id: 'task_failed', status: 'FAILURE', progress: '100%', finish_time: task.submit_time + 42, fail_reason: '上游失败\n完整原因' }];
+    let items: unknown = [
+      { ...task, properties: { origin_model_name: 'requested-model', upstream_model_name: 'upstream-model' } },
+      { ...task, id: 438, task_id: 'task_failed', status: 'FAILURE', progress: '100%', finish_time: task.submit_time + 42, fail_reason: '上游失败\n完整原因', properties: { upstream_model_name: 'upstream-model' } },
+    ];
     if (state.mode === 'empty') items = [];
     if (state.mode === 'malformed') items = [{ ...task, progress: null }];
     if (state.mode === 'unknown-status') items = [{ ...task, status: 'VENDOR_PENDING', admin_info: null }];
@@ -136,7 +139,7 @@ test('explicit env file, bearer normalization, optional user header and all filt
   const body = JSON.parse(result.stdout);
   assert.equal(body.data.page, 2);
   assert.equal(body.data.items[0].future_field, 'retained');
-  assert.equal(body.data.items[0].properties, null);
+  assert.equal(body.data.items[0].properties.origin_model_name, 'requested-model');
   assert.equal(result.stderr, '');
 });
 
@@ -147,15 +150,16 @@ test('Alfred keeps server order, returns task IDs and includes complete failure 
   const output = feedback(result);
   assert.equal(output.skipknowledge, true);
   assert.deepEqual(output.items.map((item: { arg: string }) => item.arg), ['task_queue', 'task_failed']);
-  assert.match(output.items[0].title, /^🟡 (?:\d+h )?(?:\d+m )?\d+s$/);
-  assert.match(output.items[0].subtitle, /^Sample Plugin · tester · /);
-  assert.equal(output.items[1].title, '🔴 42s');
+  assert.match(output.items[0].title, /^🟡 (?:\d+h )?(?:\d+m )?\d+s · requested-model$/);
+  assert.match(output.items[0].subtitle, /^\d{2}\/\d{2}\/\d{4},? \d{2}:\d{2}:\d{2} · Sample Plugin · tester$/);
+  assert.equal(output.items[1].title, '🔴 42s · upstream-model');
   assert.match(output.items[1].subtitle, /Failure reason: 上游失败 完整原因$/);
   assert.match(output.items[1].text.largetype, /上游失败\n完整原因/);
   assert.equal(state.requests[0]!.userId, undefined);
   state.mode = 'unknown-status';
   const unknown = feedback(await run(['task', 'list', '--output-format', 'alfred'], environment));
-  assert.match(unknown.items[0].subtitle, /^Unknown plugin · tester · /);
+  assert.match(unknown.items[0].title, / · Unknown model$/);
+  assert.match(unknown.items[0].subtitle, / · Unknown plugin · tester$/);
   assert.match(unknown.items[0].text.largetype, /VENDOR_PENDING/);
 });
 
