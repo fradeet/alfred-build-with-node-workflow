@@ -26,6 +26,8 @@
 - [`example-sf-browsers`](workflow/example-sf-browsers)：使用 TypeScript 和 `alfred-ui-types` 定义 SF Symbols Browser 界面，构建为工作流内的 `.alfredui` 配置与资源。
 - [`example-brain-outsourcing`](workflow/example-brain-outsourcing)：使用 TypeScript 定义聊天界面，以 Node.js CLI 和后台 curl 实现流式对话与历史记录。
 
+- [`example-try-alfred-ui`](workflow/example-try-alfred-ui)：使用 TypeScript 定义 JSON 编辑与预览界面，并构建独立 JXA 脚本，保留原生剪贴板和宽松 JSON 解析。
+
 ## 开始使用
 
 安装 Node.js 和 pnpm（版本见根目录 `package.json` 的 `packageManager`），在仓库根目录执行：
