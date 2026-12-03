@@ -78,10 +78,10 @@
                 <key>argumenttype</key><integer>2</integer>
                 <key>alfredfiltersresults</key><false/>
                 <key>escaping</key><integer>102</integer>
-                <key>script</key><string></string>
+                <key>script</key><string>exec ./cli.mjs task artifacts "${1:-}" --output-format alfred</string>
                 <key>scriptargtype</key><integer>1</integer>
-                <key>scriptfile</key><string>cli.mjs</string>
-                <key>type</key><integer>8</integer>
+                <key>scriptfile</key><string></string>
+                <key>type</key><integer>0</integer>
                 <key>queuedelaycustom</key><integer>3</integer>
                 <key>queuedelayimmediatelyinitially</key><true/>
                 <key>queuedelaymode</key><integer>0</integer>

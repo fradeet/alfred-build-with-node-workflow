@@ -87,7 +87,13 @@ Script Filter 使用 `/bin/bash` 和 argv 传参，命令如下：
 exec ./cli.mjs task list --page 1 --page-size 20 --output-format alfred --task-id "${1:-}"
 ```
 
-任务列表节点输出 `["task", "artifacts", "<task-id>", "--output-format", "alfred"]`，下游产物 Script Filter 使用 External Script 直接执行 `cli.mjs` 并接收完整 argv。产物节点将 `content_url` 传给 Open URL 节点，完整保留签名查询参数。带签名的产物链接不写入诊断日志或文件缓存。
+任务列表节点只通过 `arg` 输出任务 ID 字符串，下游产物 Script Filter 使用 `/bin/bash` 接收该 ID 并显式调用 CLI：
+
+```sh
+exec ./cli.mjs task artifacts "${1:-}" --output-format alfred
+```
+
+该节点以 argv 模式接收单个 ID，不依赖 Script Filter 之间传递完整命令参数数组。产物节点将 `content_url` 传给 Open URL 节点，完整保留签名查询参数。带签名的产物链接不写入诊断日志或文件缓存。
 
 列表不缓存、不自动轮询；重新触发关键词可获取新状态。Script Filter 保留服务器排序，关闭 Alfred 本地过滤和排序学习。节点只查询、预览或打开结果，不会提交或修改任务。
 
@@ -99,4 +105,4 @@ exec ./cli.mjs task list --page 1 --page-size 20 --output-format alfred --task-i
 
 2026-12-03：构建、TypeScript 检查、plist 语法检查及 7 项自动测试通过。新构建的 CLI 已使用现有本地配置读取真实接口的第 1 页、每页 1 条，成功生成包含任务 ID 的 Alfred JSON，stdout 无额外诊断输出。
 
-接入产物后，9 项自动测试、类型检查、plist 与 OpenAPI JSON 引用检查通过。已用任务列表实际输出的 argv 调用产物 CLI，成功获取 1 个视频产物的打开及预览链接；未启动浏览器或下载视频。
+接入产物后，9 项自动测试、类型检查、plist 与 OpenAPI JSON 引用检查通过。已通过任务列表选中记录查询产物，成功获取 1 个视频产物的打开及预览链接；未启动浏览器或下载视频。Script Filter 间的传参已改为单个任务 ID，自动测试按此契约执行 plist 中的实际命令，并覆盖含空格、引号的 ID。

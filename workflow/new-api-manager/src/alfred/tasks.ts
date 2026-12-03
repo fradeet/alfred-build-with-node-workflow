@@ -63,7 +63,7 @@ export function taskFeedback(page: TaskPage): ScriptFilter {
           dateLabel(task.submit_time), plugin, user,
           ...(task.fail_reason ? [`Failure reason: ${task.fail_reason.replace(/\s+/g, ' ')}`] : []),
         ].join(' · '),
-        arg: ['task', 'artifacts', task.task_id, '--output-format', 'alfred'],
+        arg: task.task_id,
         mods: { cmd: { arg: task.task_id, subtitle: 'Copy task ID' } },
         text: { copy: task.task_id, largetype: detail },
       };

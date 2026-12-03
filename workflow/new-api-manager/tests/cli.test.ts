@@ -178,10 +178,7 @@ test('Alfred keeps server order, returns task IDs and includes complete failure 
   assert.equal(result.code, 0, result.stderr);
   const output = feedback(result);
   assert.equal(output.skipknowledge, true);
-  assert.deepEqual(output.items.map((item: { arg: string[] }) => item.arg), [
-    ['task', 'artifacts', 'task_queue', '--output-format', 'alfred'],
-    ['task', 'artifacts', 'task_failed', '--output-format', 'alfred'],
-  ]);
+  assert.deepEqual(output.items.map((item: { arg: string }) => item.arg), ['task_queue', 'task_failed']);
   assert.equal(output.items[0].mods.cmd.arg, 'task_queue');
   assert.match(output.items[0].title, /^🟡 (?:\d+h )?(?:\d+m )?\d+s · requested-model$/);
   assert.match(output.items[0].subtitle, /^\d{2}\/\d{2}\/\d{4},? \d{2}:\d{2}:\d{2} · Sample Plugin · tester$/);
@@ -273,18 +270,18 @@ test('standalone runtime executes the actual plist Script Filter and preserves c
   assert.equal(filter.config.scriptargtype, 1);
   assert.equal(filter.config.type, 0);
   assert.equal(destination.type, 'alfred.workflow.input.scriptfilter');
-  assert.equal(destination.config.type, 8);
+  assert.equal(destination.config.type, 0);
   assert.equal(destination.config.scriptargtype, 1);
   assert.equal(clipboard.type, 'alfred.workflow.output.clipboard');
   assert.equal(clipboard.config.clipboardtext, '{query}');
   const result = await run(['-c', filter.config.script, 'script-filter', ''], env, runtime, '/bin/bash');
   assert.equal(result.code, 0, result.stderr);
   const output = feedback(result);
-  assert.equal(output.items[0].arg[2], task.task_id);
+  assert.equal(output.items[0].arg, task.task_id);
   assert.equal(clipboard.config.clipboardtext.replace('{query}', output.items[0].mods.cmd.arg), task.task_id);
   assert.equal(state.requests.at(-1)!.url.searchParams.get('task_id'), null);
   assert.equal(state.requests.at(-1)!.url.searchParams.get('page_size'), '20');
-  const artifacts = await run(output.items[0].arg, env, runtime, join(runtime, destination.config.scriptfile));
+  const artifacts = await run(['-c', destination.config.script, 'artifact-filter', output.items[0].arg], env, runtime, '/bin/bash');
   assert.equal(artifacts.code, 0, artifacts.stderr);
   const artifact = feedback(artifacts).items[0];
   assert.equal(state.requests.at(-1)!.url.pathname, `/api/task/${task.task_id}/artifacts`);
@@ -292,13 +289,17 @@ test('standalone runtime executes the actual plist Script Filter and preserves c
   assert.equal(openURL.config.skipqueryencode, true);
   assert.equal(openURL.config.url.replace('{query}', artifact.arg), artifact.quicklookurl);
   assert.match(artifact.arg, /\?signature=fake-signed-link&expires=123$/);
+  const specialId = 'task_带 空格 " $literal';
+  const specialArtifacts = await run(['-c', destination.config.script, 'artifact-filter', specialId], env, runtime, '/bin/bash');
+  assert.equal(specialArtifacts.code, 0, specialArtifacts.stderr);
+  assert.equal(state.requests.at(-1)!.url.pathname, `/api/task/${encodeURIComponent(specialId)}/artifacts`);
   const query = 'task_带 空格 " $literal';
   const searched = await run(['-c', filter.config.script, 'script-filter', query], env, runtime, '/bin/bash');
   assert.equal(searched.code, 0, searched.stderr);
   assert.equal(state.requests.at(-1)!.url.searchParams.get('task_id'), query);
   const direct = await run(['task', 'list', '--output-format', 'alfred'], env, directory, join(runtime, 'cli.mjs'));
   assert.equal(direct.code, 0, direct.stderr);
-  assert.equal(feedback(direct).items[0].arg[2], task.task_id);
+  assert.equal(feedback(direct).items[0].arg, task.task_id);
   const missing = await run(['-c', filter.config.script, 'script-filter', ''], { ...env, MANAGE_TOKEN: '' }, runtime, '/bin/bash');
   assert.equal(missing.code, 1);
   assert.equal(feedback(missing).items[0].valid, false);
