@@ -64,4 +64,4 @@
 
 `ReferencedAlfredUI` 是已定义对象的第二遍纯类型检查，检查嵌套事件/菜单/快捷键及 JSON 回调。getter 名称检查与占位符处理阶段、值类型检查分开；后两者属于第五阶段。动态状态、重复 ID 与超过递归上限的结构仍不保证。API、限制与使用示例见 README 的“组件 ID 与动作引用”。
 
-2026-12-03：新增 `defineUI()` 和 `StrictAlfredUI`，组合基础协议、上下文和引用检查；从同一输入推导模板表与 Registry，递归检查保留在输入类型中的额外键。`const` 类型参数保留字面量，条件参数在推导完成后验证，避免交叉参数类型引起完整协议的递归比较；声明继续使用 TypeScript 5.0 语法。`defineUI.withReferences<Additional>()` 允许补充外部引用契约。包附带无依赖的 CommonJS `index.js`，同时支持 ESM 命名导入；运行时不遍历或修改配置。此入口不新增协议约束，也不补齐第四至第六阶段的动态校验。
+2026-12-03：新增 `defineUI()` 和 `StrictAlfredUI`，组合基础协议、上下文和引用检查；从同一输入推导模板表与 Registry，递归检查保留在输入类型中的额外键。`const` 类型参数保留字面量，单个配置参数先用 `StrictAlfredUI` 判断是否有效，仅在失败后投影 `UIError<路径, 原因>` 到错误字段；无法细分的联合关系保留整体错误，不能因诊断投影丢失信息而接受非法配置。声明继续使用 TypeScript 5.0 语法。`defineUI.withReferences<Additional>()` 允许补充外部引用契约。包附带无依赖的 CommonJS `index.js`，同时支持 ESM 命名导入；运行时不遍历或修改配置。此入口不新增协议约束，也不补齐第四至第六阶段的动态校验。

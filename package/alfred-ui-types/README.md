@@ -55,7 +55,15 @@ const externalUI = defineExternalUI({
 
 包入口同时支持 ESM `import { defineUI }` 和 CommonJS `require('alfred-ui-types').defineUI`。声明使用 TypeScript 5.0 的 [`const` 类型参数](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-0.html#const-type-parameters)保留推导结果，因此要求 TypeScript 5.0 或更新版本。
 
-基础字段错误会直接标记对应属性；关联检查使用条件参数延迟到推导结束后执行，避免完整协议的递归比较拖慢编辑器。关联失败时可能显示“需要 2 个参数，但获得 1 个”。这表示配置未通过检查，不应传入第二个参数；需要详细属性路径时，先用 `as const satisfies AlfredUI` 定义配置，再写 `config satisfies StrictAlfredUI<typeof config>`（从包入口导入这两个类型）。
+基础字段错误会直接标记对应属性。关联错误也在单个配置参数上诊断：未知组件 ID 标在 `src`，不支持的函数或无效 getter 标在 `args`，缺失的 `constraints` / `params` 标在所属对象上。提示中的 `UIError<路径, 原因>` 帮助定位，例如：
+
+```text
+UIError<"window.root.events.action.src", "Unknown component ID \"missing\"">
+UIError<"window.root.events.action.args", "Unsupported function \"reload\"">
+UIError<"variablesconfig.theme.persist", "persist: true requires bundleid">
+```
+
+诊断仅在严格检查失败后计算，保留字面量推导及原来的校验规则。`UIError` 是内部类型提示，不是需要导入或写入配置的字段；TypeScript 仍会在外层显示标准的类型不兼容错误。复杂联合关系可能回退为 `ui: Invalid combination of properties`；也可以继续通过 `config satisfies StrictAlfredUI<typeof config>` 查看完整预期类型。
 
 也可以继续只导入类型，用 `satisfies` 检查配置；配合 `as const` 保留组件 ID、变量值和数组的字面量类型：
 
@@ -269,4 +277,4 @@ pnpm --filter alfred-ui-types test
 pnpm --filter alfred-ui-types pack --pack-destination /tmp
 ```
 
-测试覆盖只读配置与字面量推导、全部组件及布局、占位符、脚本输出命令、数据增量修改、类型收窄，以及应被拒绝的误用。另验证 ESM / CommonJS 的类型和函数导入，以及函数保留对象身份与 JSON 输出。发布内容包含声明文件、`index.js`、包元数据、说明文档和许可证。
+测试覆盖只读配置与字面量推导、全部组件及布局、占位符、脚本输出命令、数据增量修改、类型收窄，以及应被拒绝的误用。另验证真实编译器报错的字段位置、路径和原因，ESM / CommonJS 的类型和函数导入，以及函数保留对象身份与 JSON 输出。发布内容包含声明文件、`index.js`、包元数据、说明文档和许可证。

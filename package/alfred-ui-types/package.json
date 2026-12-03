@@ -11,6 +11,6 @@
   "files": ["*.d.ts", "index.js", "LICENSE", "REFERENCE.md"],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "pnpm run typecheck && node --test test/runtime.test.mjs"
+    "test": "pnpm run typecheck && node --test test/*.test.mjs"
   }
 }

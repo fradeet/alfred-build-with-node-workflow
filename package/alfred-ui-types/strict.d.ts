@@ -4,6 +4,7 @@ import type { ReferenceRegistry, ReferencedAlfredUI } from './references.js';
 import type { Component } from './components.js';
 import type { Input } from './values.js';
 import type { ExactInput } from './exact.js';
+import type { DiagnoseUI } from './diagnostics.js';
 
 type TemplatesOf<UI> = UI extends { templates: infer T extends Readonly<Record<string, Input<Component>>> }
   ? T : {};
@@ -20,21 +21,28 @@ export type StrictAlfredUI<UI extends AlfredUI, Additional extends ReferenceRegi
   ExactInput<UI, AlfredUI> & ExactInput<UI, ContextOf<UI> & Pick<AlfredUI, 'templates'>>
   & ReferencedAlfredUI<UI, Additional>;
 
+/** 结构检查已化为 never 时，从原始上下文恢复必填属性等诊断信息。 */
+type ContextShape<UI> = ContextOf<UI> & Pick<AlfredUI, 'templates'>;
+type DiagnosticContext<UI> = UI extends { bundleid: string }
+  ? Extract<ContextShape<UI>, { bundleid: string }>
+  : Exclude<ContextShape<UI>, { bundleid: string }>;
+type CheckedInput<UI extends AlfredUI, Additional extends ReferenceRegistry = {}> =
+  [UI] extends [StrictAlfredUI<UI, Additional>] ? unknown
+    : [StrictAlfredUI<UI, Additional>] extends [never]
+      ? DiagnoseUI<UI, DiagnosticContext<UI>, Additional>
+      : DiagnoseUI<UI, StrictAlfredUI<UI, Additional>, Additional>;
+
 /**
  * 自动保留内联配置的字面量，并在编译期统一执行严格关联检查。运行时原样返回对象。
  * 已存入变量的内容应使用 as const / satisfies 保留字面量；函数无法恢复被拓宽的信息。
- * 条件参数只在推导后校验；错误配置可能提示缺少参数，不应通过传第二个参数消除错误。
- * 如需属性路径诊断，可将已定义配置与 StrictAlfredUI<typeof config> 做 satisfies 检查。
+ * 错误配置在对应字段显示 UIError<路径, 原因>；不存在的必填属性标在所属对象上。
+ * 诊断标记只存在于类型中，不应添加到配置。复杂关联可能回退为整体错误。
  * @example const ui = defineUI({ window: { root: { type: 'label', id: 'title', text: 'Hello' } } });
  */
-export declare function defineUI<const UI extends AlfredUI>(
-  ui: UI,
-  ...check: [UI] extends [StrictAlfredUI<UI>] ? [] : [invalidConfiguration: StrictAlfredUI<UI>]
-): UI;
+export declare function defineUI<const UI extends AlfredUI>(ui: UI & CheckedInput<UI>): UI;
 
 /** 显式补充动态或外部组件的类型契约；不产生运行时配置字段。 */
 export declare namespace defineUI {
   function withReferences<Additional extends ReferenceRegistry>():
-    <const UI extends AlfredUI>(ui: UI,
-      ...check: [UI] extends [StrictAlfredUI<UI, Additional>] ? [] : [invalidConfiguration: StrictAlfredUI<UI, Additional>]) => UI;
+    <const UI extends AlfredUI>(ui: UI & CheckedInput<UI, Additional>) => UI;
 }

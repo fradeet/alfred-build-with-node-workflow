@@ -17,6 +17,8 @@ const literal: 'fruit' = ui.window.root.components[1].id;
 ui satisfies StrictAlfredUI<typeof ui>;
 const getter: ValueReference<UIRegistry<typeof ui>> = '{value:title.text}';
 defineUI({ window: { root: {} } });
+// @ts-expect-error 严格检查只接受配置对象，不通过第二个参数绕过检查。
+defineUI({ window: { root: {} } }, {});
 defineUI({ variablesconfig: { theme: { persist: false } }, window: { root: {} } });
 defineUI({ window: '{file:window.json}', templates: '{file:templates.json}' });
 defineUI({ variables: { custom: { arbitrary: [1, null, true] } }, window: { root: {} } });
