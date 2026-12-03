@@ -147,8 +147,8 @@ test('Alfred keeps server order, returns task IDs and includes complete failure 
   const output = feedback(result);
   assert.equal(output.skipknowledge, true);
   assert.deepEqual(output.items.map((item: { arg: string }) => item.arg), ['task_queue', 'task_failed']);
-  assert.match(output.items[0].title, /排队中 · 20%/);
-  assert.match(output.items[0].subtitle, /zy.*tester.*渠道 #12.*共 439 条/);
+  assert.match(output.items[0].title, /Queued · 20%/);
+  assert.match(output.items[0].subtitle, /zy.*tester.*Channel #12.*Total 439/);
   assert.match(output.items[1].text.largetype, /上游失败\n完整原因/);
   assert.equal(state.requests[0]!.userId, undefined);
   state.mode = 'unknown-status';
@@ -161,14 +161,14 @@ test('empty results and API failures produce distinct uncacheable feedback witho
   state.mode = 'empty';
   const empty = await run(['task', 'list', '--output-format', 'alfred'], environment);
   assert.equal(empty.code, 0);
-  assert.equal(feedback(empty).items[0].title, '没有找到任务日志');
+  assert.equal(feedback(empty).items[0].title, 'No task logs found');
   assert.equal(feedback(empty).items[0].valid, false);
   for (const mode of ['401', '403', 'business', 'malformed', 'invalid-json', 'missing-id']) {
     state.mode = mode;
     const before = state.requests.length;
     const result = await run(['task', 'list', '--output-format', 'alfred'], environment);
     assert.equal(result.code, 1, mode);
-    assert.equal(feedback(result).items[0].title, '无法获取任务日志');
+    assert.equal(feedback(result).items[0].title, 'Unable to load task logs');
     assert.equal(feedback(result).items[0].valid, false);
     assert.equal(state.requests.length - before, 1, mode);
     assert(!`${result.stdout}${result.stderr}`.includes('fake-admin-token'));
@@ -184,7 +184,7 @@ test('invalid configuration and time range fail before sending a request', async
   ]) {
     const result = await run(['task', 'list', '--output-format', 'alfred'], config);
     assert.equal(result.code, 1);
-    assert.match(feedback(result).items[0].subtitle, /请检查配置/);
+    assert.match(feedback(result).items[0].subtitle, /Check configuration/);
   }
   const reversed = await run(['task', 'list', '--start-timestamp', '200', '--end-timestamp', '100'], environment);
   assert.equal(reversed.code, 1);

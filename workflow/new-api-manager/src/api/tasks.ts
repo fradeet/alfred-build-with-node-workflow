@@ -18,7 +18,7 @@ export const taskSchema = z.object({
   start_time: timestamp,
   finish_time: timestamp,
   fail_reason: z.string(),
-}).passthrough();
+}).loose();
 
 const responseSchema = z.object({
   success: z.literal(true),
@@ -28,8 +28,8 @@ const responseSchema = z.object({
     page_size: z.number().int().min(1).max(100),
     total: z.number().int().nonnegative(),
     items: z.array(taskSchema),
-  }).passthrough(),
-}).passthrough();
+  }).loose(),
+}).loose();
 
 export type Task = z.infer<typeof taskSchema>;
 export type TaskResponse = z.infer<typeof responseSchema>;
@@ -48,7 +48,7 @@ export type TaskQuery = {
 
 export async function listTasks(config: Config, query: TaskQuery, debug = false): Promise<TaskResponse> {
   if (query.startTimestamp && query.endTimestamp && query.startTimestamp > query.endTimestamp) {
-    throw new AppError('--start-timestamp 不能晚于 --end-timestamp。');
+    throw new AppError('--start-timestamp must not be later than --end-timestamp.');
   }
   const searchParams = new URLSearchParams({ p: String(query.page), page_size: String(query.pageSize) });
   const filters = {
@@ -75,7 +75,7 @@ export async function listTasks(config: Config, query: TaskQuery, debug = false)
   });
   const body = await client.get('api/task', { searchParams }).json<unknown>();
   if (typeof body === 'object' && body !== null && 'success' in body && body.success === false) {
-    throw new AppError('API 返回失败，请检查令牌权限、账号状态及站点配置。');
+    throw new AppError('The API reported a failure. Check token permissions, account status, and site configuration.');
   }
   return responseSchema.parse(body);
 }

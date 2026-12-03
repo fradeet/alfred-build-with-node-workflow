@@ -6,7 +6,7 @@
     <key>category</key><string>Internet</string>
     <key>createdby</key><string>fradeet</string>
     <key>name</key><string>New API Manager</string>
-    <key>description</key><string>查看管理员任务日志并复制任务 ID</string>
+    <key>description</key><string>Browse administrator task logs and copy task IDs</string>
     <key>disabled</key><false/>
     <key>version</key><string>0.1.0</string>
     <key>connections</key>
@@ -30,9 +30,9 @@
             <key>config</key>
             <dict>
                 <key>keyword</key><string>natask</string>
-                <key>title</key><string>New API 任务日志</string>
-                <key>subtext</key><string>查看最近 20 条任务；输入完整任务 ID 精确查询</string>
-                <key>runningsubtext</key><string>正在获取任务日志…</string>
+                <key>title</key><string>New API Task Logs</string>
+                <key>subtext</key><string>View the latest 20 tasks, or enter a full task ID to search</string>
+                <key>runningsubtext</key><string>Loading task logs…</string>
                 <key>argumenttype</key><integer>1</integer>
                 <key>argumenttreatemptyqueryasnil</key><true/>
                 <key>argumenttrimmode</key><integer>0</integer>
@@ -74,9 +74,9 @@
     <array>
         <dict>
             <key>variable</key><string>BASE_URL</string>
-            <key>label</key><string>New API 站点地址</string>
+            <key>label</key><string>New API Site URL</string>
             <key>type</key><string>textfield</string>
-            <key>description</key><string>站点根地址，不包含 /api 后缀</string>
+            <key>description</key><string>Site root URL, without the /api suffix</string>
             <key>config</key>
             <dict>
                 <key>default</key><string></string>
@@ -87,9 +87,9 @@
         </dict>
         <dict>
             <key>variable</key><string>MANAGE_TOKEN</string>
-            <key>label</key><string>系统访问令牌</string>
+            <key>label</key><string>System Access Token</string>
             <key>type</key><string>textfield</string>
-            <key>description</key><string>管理员或 Root 系统访问令牌，仅填写令牌值</string>
+            <key>description</key><string>Administrator or Root system access token; enter only the token value</string>
             <key>config</key>
             <dict>
                 <key>default</key><string></string>
@@ -100,9 +100,9 @@
         </dict>
         <dict>
             <key>variable</key><string>USER_ID</string>
-            <key>label</key><string>管理员用户 ID（可选）</string>
+            <key>label</key><string>Administrator User ID (Optional)</string>
             <key>type</key><string>textfield</string>
-            <key>description</key><string>仅在服务端要求 New-Api-User 请求头时填写</string>
+            <key>description</key><string>Set only if the server requires the New-Api-User header</string>
             <key>config</key>
             <dict>
                 <key>default</key><string></string>
@@ -114,15 +114,15 @@
     </array>
     <key>variables</key><dict><key>NODE_USE_ENV_PROXY</key><string>1</string></dict>
     <key>readme</key>
-    <string>需要 Alfred Powerpack 和 PATH 中的 Node.js 24+。
+    <string>Requires Alfred Powerpack and Node.js 24+ on PATH.
 
-在工作流配置中填写 BASE_URL、MANAGE_TOKEN；USER_ID 仅在服务端要求时填写。
+Set BASE_URL and MANAGE_TOKEN in the workflow configuration. Set USER_ID only if required by the server.
 
-输入 natask 获取最近 20 条任务；natask 后输入完整任务 ID 可精确查询。
-结果保持服务器从新到旧的顺序，每次重新请求，不缓存结果。
-回车复制任务 ID；Command-L 查看任务信息及失败原因。
-无结果或请求失败时显示不可操作的提示；请求错误详情同时写入 Alfred 调试器。
+Type natask to view the latest 20 tasks, or add a full task ID for an exact search.
+Results retain the server's newest-first order and are fetched on each invocation without caching.
+Press Return to copy the task ID. Press Command-L to view task details and failure reasons.
+Empty results and errors appear as non-actionable items. Request errors are also written to Alfred's debugger.
 
-构建只更新 CLI 和依赖许可证，工作流定义及本说明可在 Alfred 中维护。</string>
+Builds update only the CLI and dependency licenses. Edit the workflow definition and these instructions in Alfred.</string>
 </dict>
 </plist>

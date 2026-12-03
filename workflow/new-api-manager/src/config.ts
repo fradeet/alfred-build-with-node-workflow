@@ -21,13 +21,13 @@ export function loadConfig(envFile?: string, environment: NodeJS.ProcessEnv = pr
     try {
       fileEnvironment = parseEnv(readFileSync(envFile, 'utf8'));
     } catch {
-      throw new AppError('无法读取 --env-file 指定的配置文件。');
+      throw new AppError('Unable to read the configuration file specified by --env-file.');
     }
   }
   const result = environmentSchema.safeParse({ ...fileEnvironment, ...environment });
   if (!result.success) {
     const fields = [...new Set(result.error.issues.map((issue) => issue.path.join('.')))];
-    throw new AppError(`请检查配置：${fields.join('、')}。`);
+    throw new AppError(`Check configuration: ${fields.join(', ')}.`);
   }
   return {
     baseUrl: result.data.BASE_URL,
