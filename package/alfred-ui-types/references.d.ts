@@ -44,7 +44,9 @@ type ResolvedNodes<C, T, D extends readonly unknown[]> = C extends object
     : C extends { components: infer Children } ? Nodes<Children, T, [...D, 0]> : never)
   : never;
 type NodeID<N> = N extends { id: infer ID } ? StaticID<ID> : never;
-type ByID<N> = { [ID in NodeID<N>]: Extract<N, { id: ID }> };
+/** map 等生成的节点可包含联合 ID；按成员包含关系选节点，不要求整个联合赋给单一 ID。 */
+type NodesForID<N, ID> = N extends { id: infer IDs } ? ID extends StaticID<IDs> ? N : never : never;
+type ByID<N> = { [ID in NodeID<N>]: NodesForID<N, ID> };
 type Merge<A, B> = Omit<A, keyof B> & B;
 
 /**
@@ -188,19 +190,23 @@ type CheckMap<M, R, T, D extends readonly unknown[]> = M extends object
     : CheckNode<M[K], R, T, D> } : M;
 type CheckUpdateMap<M, R, T, D extends readonly unknown[]> = M extends object
   ? { [K in keyof M]: K extends keyof R ? CheckFields<M[K], R, T, D, SelfKind<R[K]>> : M[K] } : M;
+/** 普通 payload 检查 getter；嵌套组件/动作字段交给专门逻辑，保留各自的 self 上下文。 */
+type CheckPayload<P, Skip extends PropertyKey, R, Self extends ComponentKind> = P extends object
+  ? { [K in keyof P]: K extends Skip ? P[K] : CheckValues<P[K], R, Self> }
+  : CheckValues<P, R, Self>;
 type CheckCommands<J, R, Self extends ComponentKind, T, D extends readonly unknown[]> =
   D['length'] extends 20 ? J
   : J extends object ? J & JSONActionsFor<R, T> & {
     [K in keyof J]: K extends 'insert' | 'replace' ? J[K] extends { ids: infer M }
-      ? J[K] & { ids: CheckMap<M, R, T, [...D, 0]> } : J[K]
+      ? CheckPayload<J[K], 'ids', R, Self> & { ids: CheckMap<M, R, T, [...D, 0]> } : CheckValues<J[K], R, Self>
     : K extends 'update' ? J[K] extends { ids: infer M }
-      ? J[K] & { ids: CheckUpdateMap<M, R, T, [...D, 0]> } : J[K]
+      ? CheckPayload<J[K], 'ids', R, Self> & { ids: CheckUpdateMap<M, R, T, [...D, 0]> } : CheckValues<J[K], R, Self>
     : K extends 'sheet' ? J[K] extends { root: infer C }
-      ? J[K] & { root: CheckNode<C, R, T, [...D, 0]> } : J[K]
-    : K extends 'opendialog' ? CheckEvents<J[K], R, Self, T, [...D, 0]>
+      ? CheckPayload<J[K], 'root', R, Self> & { root: CheckNode<C, R, T, [...D, 0]> } : CheckValues<J[K], R, Self>
+    : K extends 'opendialog' ? CheckPayload<J[K], 'action', R, Self> & CheckEvents<J[K], R, Self, T, [...D, 0]>
     : K extends 'popupmenu' ? J[K] extends { menu: infer M }
-      ? J[K] & { menu: CheckMenu<M, R, Self, T, [...D, 0]> } : J[K]
-    : K extends 'variables' | 'finish' ? CheckValues<J[K], R, Self> : J[K]
+      ? CheckPayload<J[K], 'menu', R, Self> & { menu: CheckMenu<M, R, Self, T, [...D, 0]> } : CheckValues<J[K], R, Self>
+    : CheckValues<J[K], R, Self>
   } : J;
 type SelfKind<C, R = {}> = [Kind<C>] extends ['file' | 'template']
   ? C extends { id: infer ID extends keyof R } ? Extract<Kind<R[ID]>, ComponentKind> : never

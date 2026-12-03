@@ -169,6 +169,8 @@ const picker = {
 
 使用 `UIRegistry` 从完整 UI 提取 ID，或用 `ComponentRegistry<Root, Templates>` 从独立组件树提取。Registry 保留布局信息；getter、更新和函数能力按 `ComponentSpecMap` 中的完整协议类型查询，不限于初始化时显式填写的字段。
 
+支持通过只读名称数组的 `map` 生成组件：即使节点的 id 类型是联合类型，每个已知 ID 仍关联对应的组件种类；宽泛的 string ID 不参与该映射。
+
 ```ts
 import type {
   AlfredUI, UIRegistry, ValueReference, JSONActionsFor, ReferencedAlfredUI,
@@ -203,6 +205,7 @@ const response = {
 - `FunctionActionFor<Registry>` / `ActionFor<Registry, Templates>` 将静态函数目标和函数名关联。`JSONActionsFor<Registry, Templates>` 进一步关联更新、插入、替换、删除和弹出菜单目标。`insert` 只接受 view，并按目标布局要求子约束；默认省略 type 的 view 同样支持。窗口 ID 仅参与函数调用，不参与普通组件更新或删除。
 - 普通 `string` 无法排除错误 getter。因此 `ActionFor` 本身不检查任意字符串中的 getter；单独的字面量动作可用 `action satisfies CheckedAction<typeof action, Registry, 'checkbox', Templates>` 再检查，整份配置则使用 `ReferencedAlfredUI`。
 - 整份引用检查覆盖组件事件、菜单、子菜单、快捷键、JSON 动作内的回调，以及 insert / replace / sheet 内容中的事件。更新事件时 `self` 按更新目标的种类检查，替换内容中的 `self` 按新组件检查。它只检查 getter 的名称和路径，不证明占位符处理阶段或替换值类型合法。
+- copy、speak、notification 等普通 JSON 命令内容也检查 getter 文本，包括对象、数组和复合字符串。嵌套组件或动作仍使用专门的上下文检查，避免混用 self；检查通过不表示该字段在运行时会解析 getter，阶段合法性仍需另行检查。
 - Registry 仅收集初始树的 `components`，不把事件内未来插入的组件或未实例化模板当成已存在目标。DataView 的 `cell.root` 保留独立作用域，本阶段不扫描单元格事件；后续增加局部作用域联动。
 - 内联模板实例会进行已知参数替换，再收集 ID；实例的 id / constraints 覆盖模板值。模板定义本身不变。引用检查会检查实际继承的模板事件，未使用模板不参与检查；未知外部文件不会被读取。
 - 动态或外部组件可显式补充契约，例如 `ReferencedAlfredUI<typeof ui, { externalTitle: Label }>`；`UIRegistry` 和 `ComponentRegistry` 也提供 Additional 参数。契约可覆盖同 ID 的未知文件组件，不验证文件内容或目标在某个时间点是否真的存在。

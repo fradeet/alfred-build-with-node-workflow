@@ -276,3 +276,55 @@ type RawNull = Assert<Equal<RawValueRegistry['raw']['background'], null>>;
 type RawObject = Assert<Equal<RawValueRegistry['raw']['constraints'], { size: { width: 100 } }>>;
 type RawArray = Assert<Equal<RawValueRegistry['raw']['components'], readonly [{ type: 'label'; id: 'rawChild' }]>>;
 void [primitiveSuffixGetters, wrongSuffixGetter];
+
+// map 生成的节点保留联合 ID；每个 ID 都应关联到该节点的组件类型。
+const generatedFields = (['first', 'second'] as const).map(id => ({ type: 'textfield', id } as const));
+const generatedPickers = (['choice1', 'choice2'] as const).map(id => ({ type: 'picker', id } as const));
+const generatedUI = { window: { root: {
+  components: [...generatedFields, ...generatedPickers],
+  events: { action: { type: 'log', args: '{value:first.text}' } },
+} } } as const satisfies AlfredUI;
+generatedUI satisfies ReferencedAlfredUI<typeof generatedUI>;
+type GeneratedRegistry = UIRegistry<typeof generatedUI>;
+type GeneratedFieldKind = Assert<Equal<GeneratedRegistry['first']['type'], 'textfield'>>;
+type GeneratedPickerKind = Assert<Equal<GeneratedRegistry['choice2']['type'], 'picker'>>;
+const generatedGetters = ['{value:first.text}', '{value:second.text}', '{value:choice2.selected.value}'] as const satisfies readonly ValueReference<GeneratedRegistry>[];
+const generatedResponse = {
+  update: { ids: { first: { text: 'Changed' }, second: { text: 'Changed again' } } },
+  functions: { ids: { choice1: 'selectnext', choice2: 'selectfirst' } },
+} satisfies JSONActionsFor<GeneratedRegistry>;
+// @ts-expect-error 联合 ID 的节点仍必须使用正确 getter。
+const invalidGeneratedGetter: ValueReference<GeneratedRegistry> = '{value:first.checked}';
+// @ts-expect-error 同一个 Registry 中的其他种类不应污染当前 ID 的类型。
+const invalidGeneratedUpdate: JSONActionsFor<GeneratedRegistry> = { update: { ids: { first: { selected: 'apple' } } } };
+// 无法静态确定的宽泛 string ID 不应污染其他已知 ID 的组件种类。
+type MixedIDRegistry = ComponentRegistry<readonly [
+  { type: 'textfield'; id: 'known' }, { type: 'checkbox'; id: string },
+]>;
+type KnownIDKind = Assert<Equal<MixedIDRegistry['known']['type'], 'textfield'>>;
+
+// 普通 JSON 命令的字符串和嵌套数组也应检查 getter。
+const badCopyGetter = { type: 'json', src: { copy: { src: '{value:missing.text}' } } } as const;
+// @ts-expect-error 直接动作检查不应遗漏 copy.src。
+badCopyGetter satisfies CheckedAction<typeof badCopyGetter, {}>;
+const badCopyUI = { window: { root: { type: 'button', events: { action: badCopyGetter } } } } as const satisfies AlfredUI;
+// @ts-expect-error 整份 UI 的检查也应拒绝未知 getter。
+badCopyUI satisfies ReferencedAlfredUI<typeof badCopyUI>;
+const badCopyArray = { type: 'json', src: { copy: { type: 'file', src: ['prefix {value:query.text} then {value:missing.text}'] } } } as const;
+// @ts-expect-error 递归检查命令中的数组及同一字符串的全部 getter。
+badCopyArray satisfies CheckedAction<typeof badCopyArray, R>;
+const badSpeakGetter = { type: 'json', src: { speak: { text: '{value:remember.selected}' } } } as const;
+// @ts-expect-error 不存在的组件属性也应被拒绝。
+badSpeakGetter satisfies CheckedAction<typeof badSpeakGetter, R>;
+const badNotificationGetter = { type: 'json', src: { notification: { post: [{ text: '{value:missing.text}' }] } } } as const;
+// @ts-expect-error 普通命令中嵌套对象数组同样需要检查。
+badNotificationGetter satisfies CheckedAction<typeof badNotificationGetter, R>;
+const validPayloadGetters = { type: 'json', src: { copy: { src: '{value:query.text}' }, speak: { text: '{value:self.checked}' } } } as const;
+// 这里只证明名称和路径，不证明 JSON 命令中的 getter 处理阶段是否合法。
+validPayloadGetters satisfies CheckedAction<typeof validPayloadGetters, R, 'checkbox'>;
+const badDialogPayload = { type: 'json', src: { opendialog: {
+  folder: '{value:missing.text}', action: { type: 'log', args: '{value:self.checked}' },
+} } } as const;
+// @ts-expect-error 特殊回调之外的普通 payload 字段也不能漏检。
+badDialogPayload satisfies CheckedAction<typeof badDialogPayload, R, 'checkbox'>;
+void [generatedGetters, generatedResponse, invalidGeneratedGetter, invalidGeneratedUpdate];
