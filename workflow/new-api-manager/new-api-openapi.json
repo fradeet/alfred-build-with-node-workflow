@@ -3,8 +3,8 @@
     "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
     "info"             : {
         "title": "New API 管理员任务日志",
-        "version": "0.1.0",
-        "description": "供 Alfred 工作流接入的 New API 管理员任务日志接口说明。\n根据 QuantumNous/new-api 官方文档及 main 分支源码整理，核对日期为 2026-12-03。\n文档版本不代表 New API 服务版本；尚未连接实际部署实例验证。\n\n使用管理员或 Root 账号的系统访问令牌，通过 Authorization: Bearer <token> 鉴权。\n系统访问令牌与模型调用 API 密钥不同。若部署版本支持令牌权限范围，还需允许该接口的读取操作。\n官方鉴权文档列出的生成入口为「个人设置 → 安全设置 → 系统访问令牌」。\n\n当前 main 分支注册的路径为 /api/task，官方接口文档写作 /api/task/。\n本文件采用源码路径；部署版本若要求末尾斜杠，请将 paths 中的 /api/task 改为 /api/task/。\n不假定所有部署均支持两种写法或会自动重定向。\n",
+        "version": "0.1.1",
+        "description": "供 Alfred 工作流接入的 New API 管理员任务日志接口说明。\n根据 QuantumNous/new-api 官方文档及 main 分支源码整理，并于 2026-12-03 完成一次实际部署实例的只读联调。\n文档版本不代表 New API 服务版本；实测范围及结果见接口的 x-verification。\n\n使用管理员或 Root 账号的系统访问令牌，通过 Authorization: Bearer <token> 鉴权。\n本次实测仅携带系统访问令牌，未携带 New-Api-User，鉴权成功；其他部署版本可能仍要求该头。\n系统访问令牌与模型调用 API 密钥不同。若部署版本支持令牌权限范围，还需允许该接口的读取操作。\n官方鉴权文档列出的生成入口为「个人设置 → 安全设置 → 系统访问令牌」。\n本地联调配置来自 dev_temp/.env 的 BASE_URL 和 MANAGE_TOKEN，分别对应站点地址与系统访问令牌。\n\n当前 main 分支注册的路径为 /api/task，官方接口文档写作 /api/task/。\n本次实测 /api/task 无末尾斜杠即可直接返回 HTTP 200。\n部署版本若要求末尾斜杠，请将 paths 中的 /api/task 改为 /api/task/。\n",
         "x-sources": [
             "https://docs.newapi.pro/zh/docs/api/management/tasks/task-get",
             "https://docs.newapi.pro/zh/docs/api/management/auth",
@@ -26,13 +26,48 @@
                 "operationId": "listAdminTaskLogs",
                 "tags": ["AdminTaskLogs"],
                 "summary": "分页查询全部用户的任务日志",
+                "x-verification": {
+                    "date"    : "2026-12-03",
+                    "request" : {
+                        "method": "GET",
+                        "path": "/api/task",
+                        "query": {"p": 1, "page_size": 1},
+                        "authentication": "Authorization: Bearer <MANAGE_TOKEN>",
+                        "new_api_user_header_sent": false
+                    },
+                    "response": {
+                        "http_status"  : 200,
+                        "content_type" : "application/json; charset=utf-8",
+                        "success"      : true,
+                        "data_fields"  : ["page", "page_size", "total", "items"],
+                        "page"         : 1,
+                        "page_size"    : 1,
+                        "total"        : 439,
+                        "item_count"   : 1,
+                        "observed_task": {
+                            "platform"          : "zy",
+                            "action"            : "",
+                            "status"            : "QUEUED",
+                            "progress"          : "20%",
+                            "finish_time"       : 0,
+                            "has_failure_reason": false,
+                            "fields"            : [
+                                "id",          "created_at",  "updated_at",  "task_id",     "platform",
+                                "user_id",     "group",       "channel_id",  "quota",       "action",
+                                "status",      "fail_reason", "submit_time", "start_time",  "finish_time",
+                                "progress",    "properties",  "username",    "data",        "admin_info"
+                            ]
+                        }
+                    },
+                    "scope"   : "一次管理员列表读取，确认无末尾斜杠路径、仅 Bearer 鉴权及分页响应字段。总数和任务状态为当次快照。未实测其他筛选条件、分页边界、错误响应或媒体制品获取。"
+                },
                 "description": "需要管理员或 Root 权限。按数据库 id 降序返回任务，筛选条件以 AND 组合。\n未提供时间参数时，后端不主动限制为今天；网页默认时间范围属于前端行为。\ntask_id、platform、action、status 和 channel_id 均为精确匹配。\n当前处理函数不读取 user_id、username 或排序参数。\n\n返回的是任务记录快照，重复调用可获取后台更新后的状态。\nprogress 为 100% 不一定表示成功，应以 status 判断。\n当前列表查询省略上游原始 data，且成功任务不返回 result_url；媒体结果需另行请求制品接口。\n本文件仅描述管理员任务列表，不包含 Midjourney 绘图日志、通用使用日志或制品接口。\n",
                 "parameters": [
                     {
                         "name": "New-Api-User",
                         "in": "header",
                         "required": false,
-                        "description": "兼容部分部署版本的用户标识头。若携带，必须为系统访问令牌所属管理员的用户 ID，\n不能填写待查询用户的 ID。官方鉴权文档说明部分接口要求此头；接入时可始终携带。\n",
+                        "description": "兼容部分部署版本的用户标识头。本次实测未携带此头，HTTP 200 且 success 为 true。\n对已验证实例可省略；其他版本是否要求该头需按实际部署确认。\n若携带，必须为系统访问令牌所属管理员的用户 ID，不能填写待查询用户的 ID。\n",
                         "schema": {"type": "integer", "minimum": 1},
                         "example": 1
                     },
@@ -69,12 +104,12 @@
                         "in"         : "query",
                         "description": "平台标识，精确匹配。按实例返回的 platform 值填写。",
                         "schema"     : {"type": "string"},
-                        "example"    : "suno"
+                        "example"    : "zy"
                     },
                     {
                         "name"       : "action",
                         "in"         : "query",
-                        "description": "操作类型，精确匹配。按实例返回的 action 值填写。",
+                        "description": "操作类型，精确匹配。按实例返回的非空 action 值填写；实测任务的 action 为空字符串。",
                         "schema"     : {"type": "string"}
                     },
                     {
@@ -109,6 +144,41 @@
                                     ]
                                 },
                                 "examples": {
+                                    "queuedTask": {
+                                        "summary": "排队任务（基于实测取值，其余字段为虚构示例）",
+                                        "value"  : {
+                                            "success": true,
+                                            "message": "",
+                                            "data"   : {
+                                                "page"     : 1,
+                                                "page_size": 1,
+                                                "total"    : 1,
+                                                "items"    : [
+                                                    {
+                                                        "id"         : 1001,
+                                                        "created_at" : 1796256000,
+                                                        "updated_at" : 1796256005,
+                                                        "task_id"    : "task_example_queued",
+                                                        "platform"   : "zy",
+                                                        "user_id"    : 8,
+                                                        "username"   : "example_user",
+                                                        "group"      : "default",
+                                                        "channel_id" : 12,
+                                                        "quota"      : 0,
+                                                        "action"     : "",
+                                                        "status"     : "QUEUED",
+                                                        "fail_reason": "",
+                                                        "submit_time": 1796256000,
+                                                        "start_time" : 0,
+                                                        "finish_time": 0,
+                                                        "progress"   : "20%",
+                                                        "properties" : {},
+                                                        "data"       : null
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    },
                                     "failedTask": {
                                         "summary": "失败任务（虚构示例）",
                                         "value"  : {
@@ -178,7 +248,7 @@
             "SystemAccessToken": {
                 "type"       : "http",
                 "scheme"     : "bearer",
-                "description": "管理员或 Root 账号的系统访问令牌。在授权输入框中仅填写令牌值。"
+                "description": "管理员或 Root 账号的系统访问令牌。在授权输入框中仅填写令牌值。本地配置变量为 MANAGE_TOKEN；本次仅凭此 Bearer 令牌即成功读取管理员列表。"
             }
         },
         "schemas"        : {
@@ -219,13 +289,13 @@
                     "created_at": {"$ref": "#/components/schemas/UnixSeconds"},
                     "updated_at": {"$ref": "#/components/schemas/UnixSeconds"},
                     "task_id": {"type": "string", "description": "对外公开的任务 ID。"},
-                    "platform": {"type": "string"},
+                    "platform": { "type": "string", "description": "平台标识；本次实测返回 zy。", "examples": ["zy", "suno"] },
                     "user_id": {"type": "integer"},
                     "username": {"type": "string", "description": "管理员列表尝试补全用户名，无法补全时可能省略。"},
                     "group": {"type": "string", "description": "任务使用的分组。"},
                     "channel_id": {"type": "integer"},
                     "quota": {"type": "integer", "description": "任务记录的内部额度值；金额换算依站点配置决定。"},
-                    "action": {"type": "string", "description": "操作类型；具体取值依平台和部署版本变化。"},
+                    "action": {"type": "string", "description": "操作类型；具体取值依平台和部署版本变化，允许为空字符串（本次实测值）。"},
                     "status": {"$ref": "#/components/schemas/TaskStatus"},
                     "fail_reason": {"type": "string", "description": "失败原因，可能为空字符串。"},
                     "submit_time": {"$ref": "#/components/schemas/UnixSeconds"},
