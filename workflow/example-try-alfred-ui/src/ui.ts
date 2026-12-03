@@ -1,7 +1,7 @@
-import type { AlfredUI } from 'alfred-ui-types';
+import { defineUI } from 'alfred-ui-types';
 import { windowEvents } from './window-events.ts';
 
-export const ui = {
+export const ui = defineUI({
   "bundleid": "com.alfredapp.vitor.tryalfredui",
   "iconpath": "../icon.png",
   "variablesconfig": {
@@ -199,4 +199,4 @@ export const ui = {
       ]
     }
   }
-} as const satisfies AlfredUI;
+});

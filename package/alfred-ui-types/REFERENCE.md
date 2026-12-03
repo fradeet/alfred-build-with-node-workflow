@@ -58,8 +58,10 @@
 | 5. 变量与处理阶段 | 待实施 | 显式变量契约、占位符值类型、作用域与 Pulse 检查 |
 | 6. 全局诊断 | 待实施 | 唯一性、窗口条件、布局和范围诊断；独立运行时校验模块 |
 
-基础声明保持兼容。当前不提供 defineAlfredUI / validateAlfredUI 运行时函数，不把动态 UI 的初始结构视为全生命周期状态。边界行为未确认时采用提示或记录，不将其提升为原生解析错误。
+基础协议声明保持兼容。`defineUI()` 提供编译期检查和原样返回配置的函数，不执行运行时校验，也不把动态 UI 的初始结构视为全生命周期状态。边界行为未确认时采用提示或记录，不将其提升为原生解析错误。
 
 第三阶段新增 `references.d.ts`：按 [Getters](https://www.alfredapp.com/help/alfredui/properties/getters/)、[Functions](https://www.alfredapp.com/help/alfredui/actions/json/functions/)、[Insert](https://www.alfredapp.com/help/alfredui/actions/json/insert/)、[Replace](https://www.alfredapp.com/help/alfredui/actions/json/replace/) 关联静态目标，更新仍沿用组件元信息的投影边界。Registry 解析已知内联模板的参数和 id / constraints 覆盖，不扫描未执行动作中的未来组件或 DataView 单元格；文件与动态 ID 需要显式契约。窗口 ID 单独映射到函数目标。
 
 `ReferencedAlfredUI` 是已定义对象的第二遍纯类型检查，检查嵌套事件/菜单/快捷键及 JSON 回调。getter 名称检查与占位符处理阶段、值类型检查分开；后两者属于第五阶段。动态状态、重复 ID 与超过递归上限的结构仍不保证。API、限制与使用示例见 README 的“组件 ID 与动作引用”。
+
+2026-12-03：新增 `defineUI()` 和 `StrictAlfredUI`，组合基础协议、上下文和引用检查；从同一输入推导模板表与 Registry，递归检查保留在输入类型中的额外键。`const` 类型参数保留字面量，条件参数在推导完成后验证，避免交叉参数类型引起完整协议的递归比较；声明继续使用 TypeScript 5.0 语法。`defineUI.withReferences<Additional>()` 允许补充外部引用契约。包附带无依赖的 CommonJS `index.js`，同时支持 ESM 命名导入；运行时不遍历或修改配置。此入口不新增协议约束，也不补齐第四至第六阶段的动态校验。

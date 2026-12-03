@@ -102,6 +102,18 @@ const emptyRegistry: JSONActionsFor<{}> = { update: { ids: { unknown: { text: 'x
 // @ts-expect-error 没有可调用对象时也不能退化为任意对象。
 const noCallable: JSONActionsFor<{ title: Label }> = { functions: { ids: { title: 'reload' } } };
 const dynamicCommands: JSONActionsFor<R> = { update: '{file:updates.json}', insert: { ids: '{var:inserts}' } };
+// 数字对象键与同名字符串 ID 对应，不应被额外键检查误报。
+type NumericIDRegistry = ComponentRegistry<{ type: 'label'; id: '1' }>;
+const numericKeyUpdate = { type: 'json', src: { update: { ids: { 1: { text: 'Updated' } } } } } as const;
+numericKeyUpdate satisfies CheckedAction<typeof numericKeyUpdate, NumericIDRegistry>;
+const stringKeyUpdate = { type: 'json', src: { update: { ids: { '1': { text: 'Updated' } } } } } as const;
+stringKeyUpdate satisfies CheckedAction<typeof stringKeyUpdate, NumericIDRegistry>;
+const unknownNumericID = { type: 'json', src: { update: { ids: { 1: { text: 'OK' }, 2: { text: 'Unknown' } } } } } as const;
+// @ts-expect-error 规范化数字键后仍须拒绝不存在的 ID。
+unknownNumericID satisfies CheckedAction<typeof unknownNumericID, NumericIDRegistry>;
+const numericWrongProperty = { type: 'json', src: { update: { ids: { 1: { text: 'OK', checked: true } } } } } as const;
+// @ts-expect-error 数字键不能绕过目标组件的更新属性检查。
+numericWrongProperty satisfies CheckedAction<typeof numericWrongProperty, NumericIDRegistry>;
 const templateInsertion: JSONActionsFor<TemplateRegistry, typeof templates> = { insert: { ids: { section: [{ type: 'template', src: 'field', params: { id: 'newField' }, constraints: { region: 'top' } }] } } };
 
 const capture = { type: 'script', src: 'run.js', args: ['{value:self.checked}', { nested: '{value:fruit.selected.value}' }, 'Query: {value:query.text}'] } as const;

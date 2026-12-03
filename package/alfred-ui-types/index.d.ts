@@ -1,4 +1,6 @@
-/** Alfred UI Toolkit 的纯类型入口，无运行时导出。 */
+/** Alfred UI Toolkit 的类型入口及可选编译期检查 helper。 */
+export { defineUI } from './strict.js';
+export type { StrictAlfredUI } from './strict.js';
 export type * from './values.js';
 export type * from './layouts.js';
 export type * from './events.js';

@@ -1,6 +1,6 @@
 # alfred-ui-types
 
-[Alfred UI Toolkit](https://www.alfredapp.com/help/alfredui/) JSON 协议的独立 TypeScript 类型包。只发布声明文件，无运行时代码或依赖。当前版本在本仓库中开发，尚未发布到 npm。
+[Alfred UI Toolkit](https://www.alfredapp.com/help/alfredui/) JSON 协议的独立 TypeScript 类型包，提供声明文件和可选的 `defineUI()` 编译期检查函数，无第三方运行时依赖。当前版本在本仓库中开发，尚未发布到 npm。
 
 ## 安装与使用
 
@@ -10,7 +10,54 @@
 pnpm --filter <workspace-name> add -D alfred-ui-types@workspace:*
 ```
 
-通过包入口导入类型，用 `satisfies` 检查配置；配合 `as const` 保留组件 ID、变量值和数组的字面量类型：
+推荐用 `defineUI()` 自动保留内联配置的字面量，并统一检查结构、模板参数、父布局、持久化设置和组件引用：
+
+```ts
+import { defineUI } from 'alfred-ui-types';
+
+export const ui = defineUI({
+  templates: {
+    heading: { type: 'label', text: '{param:title}' },
+  },
+  window: {
+    root: {
+      components: [
+        { type: 'template', src: 'heading', params: { title: 'Library' } },
+        { type: 'picker', id: 'category', items: [{ value: 'all' }] },
+        { type: 'button', text: 'Next', events: { action: {
+          type: 'function', src: 'category', args: 'selectnext',
+        } } },
+      ],
+    },
+  },
+});
+
+type CategoryID = typeof ui.window.root.components[1]['id']; // 'category'
+```
+
+内联对象不需要额外写 `as const`、`satisfies` 或第二遍引用检查。错误的函数目标、getter 路径、模板参数、缺失的 `border` / `flex` 子约束，以及对象变量或展开中的额外字段都会被检查。开放字典（例如 `variables` 和数据行）仍允许自定义键。
+
+`defineUI()` 运行时只返回原对象，不修改、冻结或遍历配置。它不能校验 `JSON.parse` 得到的数据。已有变量应在定义时用 `as const` / `satisfies` 保留字面量；已经拓宽成 `string` 的信息无法恢复。函数与已有类型共用静态推导边界，详见后文。
+
+动态或外部组件可显式补充引用契约，契约只存在于类型中：
+
+```ts
+const defineExternalUI = defineUI.withReferences<{
+  browser: { type: 'webkitview' };
+}>();
+
+const externalUI = defineExternalUI({
+  window: { root: { events: { action: {
+    type: 'function', src: 'browser', args: 'reload',
+  } } } },
+});
+```
+
+包入口同时支持 ESM `import { defineUI }` 和 CommonJS `require('alfred-ui-types').defineUI`。声明使用 TypeScript 5.0 的 [`const` 类型参数](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-0.html#const-type-parameters)保留推导结果，因此要求 TypeScript 5.0 或更新版本。
+
+基础字段错误会直接标记对应属性；关联检查使用条件参数延迟到推导结束后执行，避免完整协议的递归比较拖慢编辑器。关联失败时可能显示“需要 2 个参数，但获得 1 个”。这表示配置未通过检查，不应传入第二个参数；需要详细属性路径时，先用 `as const satisfies AlfredUI` 定义配置，再写 `config satisfies StrictAlfredUI<typeof config>`（从包入口导入这两个类型）。
+
+也可以继续只导入类型，用 `satisfies` 检查配置；配合 `as const` 保留组件 ID、变量值和数组的字面量类型：
 
 ```ts
 import type { AlfredUI, Button } from 'alfred-ui-types';
@@ -48,9 +95,9 @@ type UI = typeof ui;
 type ButtonID = UI['window']['root']['components'][0]['id']; // 'refresh'
 ```
 
-类型库不改变配置对象。使用方的构建脚本可自行调用 `JSON.stringify(ui, null, 2)`，写入 `.alfredui/ui.json`。包不提供构建命令、`defineUI()`、文件读写或 JSON Schema。
+使用方的构建脚本可自行调用 `JSON.stringify(ui, null, 2)`，写入 `.alfredui/ui.json`。包不提供构建命令、文件读写或 JSON Schema。
 
-`satisfies` 检查对象并保留其推导结果，语义见 [TypeScript 官方说明](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator)。声明入口使用 TypeScript 5.0 引入的 `export type *` 语法；当前检查使用仓库安装的 TypeScript 版本，见根目录 `package.json`。
+`satisfies` 检查对象并保留其推导结果，语义见 [TypeScript 官方说明](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator)。当前检查使用仓库安装的 TypeScript 版本，见根目录 `package.json`。
 
 ## 交互脚本输出
 
@@ -90,6 +137,7 @@ console.log(JSON.stringify(response));
 | 组件元信息 | `ComponentSpecMap`、`ComponentKind`、`ComponentConfigFor`、`ComponentUpdateFor`、`ComponentGettersFor`、`ComponentFunctionsFor`、`ComponentTriggersFor` |
 | 可选关联推导 | `TemplateParameterNames`、`TemplateParameters`、`TemplateReference`、`PickerFor`、`ChildConstraints`、`ContextualComponent`、`ContextualAlfredUI` |
 | 组件引用 | `ComponentRegistry`、`UIRegistry`、`ReferenceRegistry`、`WindowTarget`、`ValueReference`、`FunctionActionFor`、`JSONActionsFor`、`ActionFor`、`CheckedAction`、`ReferencedAlfredUI` |
+| 严格入口 | `defineUI`、`StrictAlfredUI` |
 
 每个导出类型都有用途说明、示例和官方链接。各字段的 JSDoc 包含用途、文档明确的默认值、数值范围、可空语义、getter 标记及条件限制。官方未明确的默认值不自行补充。来源和文档冲突处理见 [REFERENCE.md](./REFERENCE.md)。
 
@@ -120,13 +168,14 @@ const dynamic = {
 
 ## 检查边界
 
-基础类型检查字段结构、基础值类型、枚举、必填属性及已建模的条件关系。可选关联类型进一步检查模板、父布局和已知组件引用；本包不执行运行时校验，也不推导变量名的合法集合。
+基础类型检查字段结构、基础值类型、枚举、必填属性及已建模的条件关系。可选关联类型进一步检查模板、父布局和已知组件引用；`defineUI()` 自动组合这些检查，并递归检查额外键，最多检查 20 层。本包不执行运行时校验，也不推导变量名的合法集合。
 
 - 不验证数值范围、整数性、索引存在性、颜色格式、正则表达式或文件存在性。普通 `number` 也无法排除 NaN 和 Infinity；官方说明有范围的整数与浮点属性会由 Alfred 限制到相应范围内。
 - 基础类型不验证占位符解析结果、变量名、模板参数名、函数与目标组件的对应关系。字符串字段中不支持的占位符用法也无法全部检查。
 - 基础类型不检查父布局对子组件的约束要求；所有入口暂不检查全局 ID 唯一性或组件是否实际响应某事件。
 - 基础 `ComponentUpdate` 按字段合并可更新值；可选 `JSONActionsFor<Registry>` 按已知目标组件选择更新类型。
 - TypeScript 为结构类型系统；新写的对象字面量通过 `satisfies` 可检查多余字段，但不保证拒绝已有变量或对象展开带来的所有额外键。
+- `defineUI()` 只对仍保留在输入类型中的信息负责，类型断言、`any` 或预先擦除的字段无法补查。静态模板引用按内联模板表检查；外部模板可继续使用 `TemplateReference` 显式声明契约。picker 的初始选项与 selected 关联仍使用独立的 `PickerFor`。
 
 ## 可选关联推导
 
@@ -216,7 +265,8 @@ const response = {
 
 ```sh
 pnpm --filter alfred-ui-types typecheck
+pnpm --filter alfred-ui-types test
 pnpm --filter alfred-ui-types pack --pack-destination /tmp
 ```
 
-测试覆盖只读配置与字面量推导、全部组件及布局、占位符、脚本输出命令、数据增量修改、类型收窄，以及应被拒绝的误用。已使用 TypeScript 5.0.4 和 7.0.2 验证 ESM 与 CommonJS 的类型导入。发布内容仅包含声明文件、包元数据、说明文档和许可证。
+测试覆盖只读配置与字面量推导、全部组件及布局、占位符、脚本输出命令、数据增量修改、类型收窄，以及应被拒绝的误用。另验证 ESM / CommonJS 的类型和函数导入，以及函数保留对象身份与 JSON 输出。发布内容包含声明文件、`index.js`、包元数据、说明文档和许可证。

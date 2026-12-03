@@ -1,14 +1,16 @@
 {
   "name": "alfred-ui-types",
   "version": "0.0.0",
-  "description": "TypeScript declarations for the Alfred UI Toolkit JSON protocol",
+  "description": "TypeScript types and compile-time configuration checks for the Alfred UI Toolkit",
   "license": "GPL-3.0-only",
   "types": "./index.d.ts",
+  "main": "./index.js",
   "exports": {
-    ".": { "types": "./index.d.ts" }
+    ".": { "types": "./index.d.ts", "default": "./index.js" }
   },
-  "files": ["*.d.ts", "LICENSE", "REFERENCE.md"],
+  "files": ["*.d.ts", "index.js", "LICENSE", "REFERENCE.md"],
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "pnpm run typecheck && node --test test/runtime.test.mjs"
   }
 }

@@ -11,6 +11,7 @@ import type {
 import type { ContextualComponent } from './inference.js';
 import type { Layout } from './layouts.js';
 import type { Input, OneOrMany, DynamicArgument } from './values.js';
+import type { ExactInput } from './exact.js';
 
 /** 显式契约中的窗口标记；仅用于类型上下文，不写入 UI JSON。 */
 export interface WindowTarget { type: 'window' }
@@ -196,7 +197,7 @@ type CheckPayload<P, Skip extends PropertyKey, R, Self extends ComponentKind> = 
   : CheckValues<P, R, Self>;
 type CheckCommands<J, R, Self extends ComponentKind, T, D extends readonly unknown[]> =
   D['length'] extends 20 ? J
-  : J extends object ? J & JSONActionsFor<R, T> & {
+  : J extends object ? J & JSONActionsFor<R, T> & ExactInput<J, JSONActionsFor<R, T>> & {
     [K in keyof J]: K extends 'insert' | 'replace' ? J[K] extends { ids: infer M }
       ? CheckPayload<J[K], 'ids', R, Self> & { ids: CheckMap<M, R, T, [...D, 0]> } : CheckValues<J[K], R, Self>
     : K extends 'update' ? J[K] extends { ids: infer M }
