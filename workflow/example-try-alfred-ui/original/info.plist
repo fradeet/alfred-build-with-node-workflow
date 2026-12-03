@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>bundleid</key>
+	<string>com.alfredapp.vitor.tryalfredui</string>
+	<key>connections</key>
+	<dict>
+		<key>456692C5-F919-4FB5-92FF-5471FF74309D</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>3B8AD621-E8B8-48A3-BF09-371455B8FB38</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
+		<key>B1085A79-DCE4-4C29-9F9F-9C351FD55ABC</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>3B8AD621-E8B8-48A3-BF09-371455B8FB38</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
+		<key>D7150200-8C67-46A1-987F-D0497825CB08</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>3B8AD621-E8B8-48A3-BF09-371455B8FB38</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
+	</dict>
+	<key>createdby</key>
+	<string>Vítor Galvão</string>
+	<key>description</key>
+	<string>Live test Alfred UI snippets</string>
+	<key>disabled</key>
+	<false/>
+	<key>name</key>
+	<string>Try Alfred UI</string>
+	<key>objects</key>
+	<array>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>argumenttype</key>
+				<integer>2</integer>
+				<key>keyword</key>
+				<string>{var:try_keyword}</string>
+				<key>skipuniversalaction</key>
+				<true/>
+				<key>subtext</key>
+				<string>{const:alfred_workflow_description}</string>
+				<key>text</key>
+				<string>{const:alfred_workflow_name}</string>
+				<key>withspace</key>
+				<false/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.input.keyword</string>
+			<key>uid</key>
+			<string>D7150200-8C67-46A1-987F-D0497825CB08</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>launchmode</key>
+				<integer>1</integer>
+				<key>path</key>
+				<string>try.alfredui</string>
+				<key>stackview</key>
+				<false/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.userinterface.alfredui</string>
+			<key>uid</key>
+			<string>3B8AD621-E8B8-48A3-BF09-371455B8FB38</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>acceptsfiles</key>
+				<false/>
+				<key>acceptsmulti</key>
+				<integer>0</integer>
+				<key>acceptstext</key>
+				<true/>
+				<key>acceptsurls</key>
+				<false/>
+				<key>name</key>
+				<string>Try Alfred UI</string>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.trigger.universalaction</string>
+			<key>uid</key>
+			<string>456692C5-F919-4FB5-92FF-5471FF74309D</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>action</key>
+				<integer>0</integer>
+				<key>argument</key>
+				<integer>0</integer>
+				<key>focusedappvariable</key>
+				<false/>
+				<key>focusedappvariablename</key>
+				<string></string>
+				<key>hotkey</key>
+				<integer>0</integer>
+				<key>hotmod</key>
+				<integer>0</integer>
+				<key>hotstring</key>
+				<string></string>
+				<key>leftcursor</key>
+				<false/>
+				<key>modsmode</key>
+				<integer>0</integer>
+				<key>relatedAppsMode</key>
+				<integer>0</integer>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.trigger.hotkey</string>
+			<key>uid</key>
+			<string>B1085A79-DCE4-4C29-9F9F-9C351FD55ABC</string>
+			<key>version</key>
+			<integer>2</integer>
+		</dict>
+	</array>
+	<key>readme</key>
+	<string>## Usage
+
+Launch a UI to edit and live preview [Alfred UI](https://www.alfredapp.com/help/alfredui/) JSON via the `tryaui` keyword.
+
+![Keyword to launch UI](images/about/keyword.png)
+
+![UI to try Alfred UI](images/about/ui.png)
+
+Live reloading updates the UI when you stop typing. Auto layout makes the preview’s container use the “Fit” constraints position when editing a [`view`](https://alfredapp.com/help/alfredui/components/view/) component and “Centre” for everything else.
+
+Alternatively, launch the UI prepopulated with any selected text or from the [Clipboard History](https://www.alfredapp.com/help/features/clipboard/) via the [Universal Action](https://www.alfredapp.com/help/features/universal-actions/).
+
+![Universal Action to launch UI](images/about/ua.png)
+
+Configure the [Hotkey](https://www.alfredapp.com/help/workflows/triggers/hotkey/) for faster triggering.
+
+The editor is prepopulated with either your input, clipboard, last editor session, or template (in that order) if any of them parse as JSON.</string>
+	<key>uidata</key>
+	<dict>
+		<key>3B8AD621-E8B8-48A3-BF09-371455B8FB38</key>
+		<dict>
+			<key>xpos</key>
+			<real>325</real>
+			<key>ypos</key>
+			<real>65</real>
+		</dict>
+		<key>456692C5-F919-4FB5-92FF-5471FF74309D</key>
+		<dict>
+			<key>xpos</key>
+			<real>80</real>
+			<key>ypos</key>
+			<real>200</real>
+		</dict>
+		<key>B1085A79-DCE4-4C29-9F9F-9C351FD55ABC</key>
+		<dict>
+			<key>xpos</key>
+			<real>80</real>
+			<key>ypos</key>
+			<real>340</real>
+		</dict>
+		<key>D7150200-8C67-46A1-987F-D0497825CB08</key>
+		<dict>
+			<key>xpos</key>
+			<real>80</real>
+			<key>ypos</key>
+			<real>65</real>
+		</dict>
+	</dict>
+	<key>userconfigurationconfig</key>
+	<array>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>default</key>
+				<string>tryaui</string>
+				<key>placeholder</key>
+				<string></string>
+				<key>required</key>
+				<false/>
+				<key>trim</key>
+				<true/>
+			</dict>
+			<key>description</key>
+			<string></string>
+			<key>label</key>
+			<string>Try Keyword</string>
+			<key>type</key>
+			<string>textfield</string>
+			<key>variable</key>
+			<string>try_keyword</string>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>default</key>
+				<string>{
+  "constraints": { "position": "centre" },
+  "type": "label",
+  "text": "Edit the JSON to render",
+  "colour": "secondaryLabelColor"
+}</string>
+				<key>required</key>
+				<false/>
+				<key>trim</key>
+				<true/>
+				<key>verticalsize</key>
+				<integer>9</integer>
+			</dict>
+			<key>description</key>
+			<string></string>
+			<key>label</key>
+			<string>Default Template</string>
+			<key>type</key>
+			<string>textarea</string>
+			<key>variable</key>
+			<string>TryAlfredUI_init_template</string>
+		</dict>
+	</array>
+	<key>version</key>
+	<string>26.2</string>
+	<key>webaddress</key>
+	<string>https://github.com/alfredapp/try-alfred-ui-workflow/</string>
+</dict>
+</plist>
