@@ -8,3 +8,7 @@ export type * from './data.js';
 export type * from './actions.js';
 export type * from './component-spec.js';
 export type * from './inference.js';
+export type {
+  WindowTarget, ReferenceRegistry, ComponentRegistry, UIRegistry, ValueReference,
+  FunctionActionFor, JSONActionsFor, ActionFor, CheckedAction, ReferencedAlfredUI,
+} from './references.js';
