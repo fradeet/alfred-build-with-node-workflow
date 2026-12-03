@@ -42,3 +42,20 @@
 ## 后续维护标准
 
 新增字段时同时核对类型、必填性、默认值、可空语义、数值约束、占位符阶段、getter 和平台条件，并补充对应 JSDoc。新增组件或动作时补充正向示例与有意义的错误用例。文档无法确定的行为先记录依据与局限，不通过任意字符串或 `any` 绕过检查。
+
+## 关联类型实施进度
+
+2026-12-03：新增纯声明的 `component-spec.d.ts` 和 `inference.d.ts`。元信息重新核对各组件页的 getter、函数和事件标记；未列出的事件能力保留 unknown，不据此拒绝输入。更新类型按完整协议组件投影，排除 type / id，DataView.data 使用增量更新类型；这不扩展原生 setter 的证据范围。
+
+父布局约束依据 [Constraints](https://www.alfredapp.com/help/alfredui/layouts/constraints/)；模板实例省略约束的规则依据 [Templates](https://www.alfredapp.com/help/alfredui/templates/) 的覆盖行为。持久化依赖依据 [ui.json](https://www.alfredapp.com/help/alfredui/ui-json/) 的 bundleid 要求。参数暂保留 JSONValue，不推断参数值类型，也不展开模板间转发。
+
+| 阶段 | 状态 | 内容 |
+| --- | --- | --- |
+| 1. 组件元信息 | 完成 | 统一配置、更新投影、getter、函数和已确认事件；正反类型测试 |
+| 2. 局部关联 | 完成 | 模板名与参数、独立 picker 选项推导、递归父布局约束、persist → bundleid；Sound Board 接入 |
+| 3. 组件引用 | 待实施 | ID Registry、getter 路径与 self、按目标组件约束操作 |
+| 4. DataView | 待实施 | 单元格局部作用域、绑定、行契约与过滤、增量操作 |
+| 5. 变量与处理阶段 | 待实施 | 显式变量契约、占位符值类型、作用域与 Pulse 检查 |
+| 6. 全局诊断 | 待实施 | 唯一性、窗口条件、布局和范围诊断；独立运行时校验模块 |
+
+基础声明保持兼容。当前不提供 defineAlfredUI / validateAlfredUI 运行时函数，不把动态 UI 的初始结构视为全生命周期状态。边界行为未确认时采用提示或记录，不将其提升为原生解析错误。

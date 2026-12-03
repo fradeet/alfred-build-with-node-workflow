@@ -1,4 +1,4 @@
-import type { AlfredUI, Button, TemplateComponent } from 'alfred-ui-types';
+import type { Button, ContextualAlfredUI, TemplateReference } from 'alfred-ui-types';
 
 const soundNames = [
   'Basso', 'Blow', 'Bottle', 'Frog', 'Funk', 'Glass', 'Hero',
@@ -17,8 +17,10 @@ const soundButton = {
   }],
 } as const satisfies Button;
 
+const templates = { soundbutton: soundButton } as const;
+
 export const ui = {
-  templates: { soundbutton: soundButton },
+  templates,
   window: {
     size: { height: 400 },
     padding: 8,
@@ -32,7 +34,7 @@ export const ui = {
         type: 'template',
         src: 'soundbutton',
         params: { soundname },
-      } as const satisfies TemplateComponent)),
+      } as const satisfies TemplateReference<typeof templates>)),
     },
   },
-} as const satisfies AlfredUI;
+} as const satisfies ContextualAlfredUI<typeof templates>;

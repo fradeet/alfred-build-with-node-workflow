@@ -6,3 +6,5 @@ export type * from './config.js';
 export type * from './components.js';
 export type * from './data.js';
 export type * from './actions.js';
+export type * from './component-spec.js';
+export type * from './inference.js';
