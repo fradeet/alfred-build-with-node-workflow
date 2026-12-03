@@ -14,7 +14,7 @@ const task = {
   task_id: 'task_queue', platform: 'zy', action: '', status: 'QUEUED', progress: '20%',
   user_id: 8, username: 'tester', channel_id: 12, group: 'default', quota: 0,
   submit_time: 1796305697, start_time: 0, finish_time: 0, fail_reason: '',
-  properties: null, data: null, admin_info: {}, future_field: 'retained',
+  properties: null, data: null, admin_info: { task_plugin: { name: 'Sample Plugin', key: 'sample-plugin' } }, future_field: 'retained',
 };
 
 async function run(args: string[], environment: NodeJS.ProcessEnv = {}, cwd = root, executable = cli) {
@@ -57,7 +57,7 @@ async function fixture(t: TestContext) {
     let items: unknown = [task, { ...task, id: 438, task_id: 'task_failed', status: 'FAILURE', progress: '100%', fail_reason: '上游失败\n完整原因' }];
     if (state.mode === 'empty') items = [];
     if (state.mode === 'malformed') items = [{ ...task, progress: null }];
-    if (state.mode === 'unknown-status') items = [{ ...task, status: 'VENDOR_PENDING' }];
+    if (state.mode === 'unknown-status') items = [{ ...task, status: 'VENDOR_PENDING', admin_info: null }];
     if (state.mode === 'missing-id') items = [{ ...task, task_id: '' }];
     response.end(JSON.stringify({
       success: true, message: '', data: {
@@ -147,13 +147,16 @@ test('Alfred keeps server order, returns task IDs and includes complete failure 
   const output = feedback(result);
   assert.equal(output.skipknowledge, true);
   assert.deepEqual(output.items.map((item: { arg: string }) => item.arg), ['task_queue', 'task_failed']);
-  assert.match(output.items[0].title, /Queued · 20%/);
-  assert.match(output.items[0].subtitle, /zy.*tester.*Channel #12.*Total 439/);
+  assert.equal(output.items[0].title, '🟡 Sample Plugin');
+  assert.match(output.items[0].subtitle, /^tester · /);
+  assert.equal(output.items[1].title, '🔴 Sample Plugin');
+  assert.match(output.items[1].subtitle, /Failure reason: 上游失败 完整原因$/);
   assert.match(output.items[1].text.largetype, /上游失败\n完整原因/);
   assert.equal(state.requests[0]!.userId, undefined);
   state.mode = 'unknown-status';
   const unknown = feedback(await run(['task', 'list', '--output-format', 'alfred'], environment));
-  assert.match(unknown.items[0].title, /VENDOR_PENDING/);
+  assert.equal(unknown.items[0].title, '🟡 Unknown plugin');
+  assert.match(unknown.items[0].text.largetype, /VENDOR_PENDING/);
 });
 
 test('empty results and API failures produce distinct uncacheable feedback without leaking credentials', async (t) => {

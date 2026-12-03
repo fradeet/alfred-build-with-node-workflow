@@ -65,7 +65,7 @@ workflow/new-api-manager/workflow/cli.mjs task list --help
 
 输入 `natask` 查看最近 20 条任务；输入 `natask task_xxx` 按完整任务 ID 查询。这是服务端精确搜索，不支持对任务列表的本地模糊过滤。
 
-每条结果显示状态、进度、任务 ID、平台、用户、渠道、提交时间和分页信息；失败时补充失败原因。回车复制任务 ID，Command-L 查看任务信息和完整失败原因。时间按运行环境的本地时区显示。空结果与错误提示不能执行。
+每条结果的标题显示状态 emoji 和任务插件名称：`🔴 Sample Plugin` 表示失败，`🟢 Sample Plugin` 表示成功，其他状态显示 `🟡 Sample Plugin`。插件名取自 `admin_info.task_plugin.name`，缺失或为空时显示 `Unknown plugin`。副标题依次显示用户名、提交时间和非空失败原因。回车复制完整任务 ID，Command-L 查看状态、进度、插件、渠道等任务信息和完整失败原因。时间按运行环境的本地时区显示。空结果与错误提示不能执行。
 
 Script Filter 使用 `/bin/bash` 和 argv 传参，命令如下：
 

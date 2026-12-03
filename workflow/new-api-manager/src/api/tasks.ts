@@ -14,6 +14,11 @@ export const taskSchema = z.object({
   user_id: z.number().int(),
   username: z.string().optional(),
   channel_id: z.number().int(),
+  admin_info: z.object({
+    task_plugin: z.object({
+      name: z.string().nullish(),
+    }).loose().nullish(),
+  }).loose().nullish(),
   submit_time: timestamp,
   start_time: timestamp,
   finish_time: timestamp,

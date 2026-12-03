@@ -25,10 +25,12 @@ export function taskFeedback(page: TaskPage): ScriptFilter {
     items: page.items.map((task) => {
       const status = statusLabels[task.status] ?? task.status;
       const user = task.username || `#${task.user_id}`;
+      const plugin = task.admin_info?.task_plugin?.name?.trim() || 'Unknown plugin';
       const detail = [
         `Task ID: ${task.task_id}`,
         `Status: ${status} (${task.status}) · ${task.progress || '—'}`,
         `Platform: ${task.platform || '—'} · Action: ${task.action || 'Not provided'}`,
+        `Plugin: ${plugin}`,
         `User: ${user} (#${task.user_id}) · Channel: #${task.channel_id}`,
         `Submitted: ${dateLabel(task.submit_time)}`,
         `Started: ${dateLabel(task.start_time)}`,
@@ -37,12 +39,10 @@ export function taskFeedback(page: TaskPage): ScriptFilter {
       ].join('\n');
       return {
         uid: `task-${task.id}`,
-        title: `${status} · ${task.progress || '—'} · ${task.task_id}`,
+        title: `${task.status === 'FAILURE' ? '🔴' : task.status === 'SUCCESS' ? '🟢' : '🟡'} ${plugin}`,
         subtitle: [
-          task.platform || 'Unknown platform', `User ${user}`, `Channel #${task.channel_id}`,
-          dateLabel(task.submit_time),
+          user, dateLabel(task.submit_time),
           ...(task.fail_reason ? [`Failure reason: ${task.fail_reason.replace(/\s+/g, ' ')}`] : []),
-          `Page ${page.page} · Total ${page.total}`,
         ].join(' · '),
         arg: task.task_id,
         text: { copy: task.task_id, largetype: detail },
