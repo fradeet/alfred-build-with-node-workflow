@@ -101,7 +101,7 @@ exec ./cli task artifacts "${1:-}" --output-format alfred
 
 接口定义见 [new-api-openapi.json](new-api-openapi.json)，使用 OpenAPI 3.1 与 JSON Schema 2020-12，包含任务列表和产物列表接口。此前已实测 `GET /api/task?p=1&page_size=1`，仅 Bearer 令牌即可鉴权成功。CLI 同样使用无末尾斜杠的 `/api/task`。补充 `usage:read` 后，成功任务的产物接口返回 HTTP 200，包含 1 个 `video/mp4` 视频产物；未下载媒体。
 
-自动测试覆盖 API 查询参数与鉴权、异常响应、空结果、输入校验、模拟重试、产物权限提示、旧结果、链接格式，以及从独立运行目录执行 plist 中的任务列表 → 产物列表命令链与复制 ID 分支。Alfred 界面、Quick Look、浏览器与系统剪贴板行为仍需在 Alfred 内确认。
+自动测试覆盖 API 查询参数与鉴权、异常响应、空结果、输入校验、模拟重试、产物权限提示、旧结果和链接格式。Alfred 界面、Quick Look、浏览器与系统剪贴板行为仍需在 Alfred 内确认。
 
 2026-12-03：构建、TypeScript 检查、plist 语法检查及 7 项自动测试通过。新构建的 CLI 已使用现有本地配置读取真实接口的第 1 页、每页 1 条，成功生成包含任务 ID 的 Alfred JSON，stdout 无额外诊断输出。
 
