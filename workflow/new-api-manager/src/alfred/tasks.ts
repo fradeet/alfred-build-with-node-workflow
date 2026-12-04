@@ -58,9 +58,9 @@ export function taskFeedback(page: TaskPage): ScriptFilter {
       ].join('\n');
       return {
         uid: `task-${task.id}`,
-        title: `${task.status === 'FAILURE' ? '🔴' : task.status === 'SUCCESS' ? '🟢' : '🟡'} ${duration} · ${model}`,
+        title: `${task.status === 'FAILURE' ? '🔴' : task.status === 'SUCCESS' ? '🟢' : '🟡'} ${duration} · ${plugin} · ${user}`,
         subtitle: [
-          dateLabel(task.submit_time), plugin, user,
+          dateLabel(task.submit_time), model,
           ...(task.fail_reason ? [`Failure reason: ${task.fail_reason.replace(/\s+/g, ' ')}`] : []),
         ].join(' · '),
         arg: task.task_id,

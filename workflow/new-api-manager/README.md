@@ -79,7 +79,7 @@ workflow/new-api-manager/workflow/cli \
 
 输入 `natask` 查看最近 20 条任务；输入 `natask task_xxx` 按完整任务 ID 查询。这是服务端精确搜索，不支持对任务列表的本地模糊过滤。
 
-每条结果的标题依次显示状态 emoji、耗时和模型名称，例如 `🟢 2m 5s · model-name`。🔴 表示失败，🟢 表示成功，🟡 表示其他状态。模型优先取 `properties.origin_model_name`，缺失或为空时取 `properties.upstream_model_name`，均无值时显示 `Unknown model`。耗时从提交开始，包含排队时间：已完成任务计算到完成时间，未完成任务计算到本次获取列表的时间；时间缺失或异常时显示 `—`。副标题依次显示提交时间、插件名、用户名和非空失败原因。插件名取自 `admin_info.task_plugin.name`，缺失或为空时显示 `Unknown plugin`。Command-L 查看状态、进度、模型、插件、渠道、耗时等任务信息和完整失败原因。时间按运行环境的本地时区显示。空结果与错误提示不能执行。
+每条结果的标题依次显示状态 emoji、耗时、插件名和用户名，例如 `🟢 2m 5s · plugin-name · username`。🔴 表示失败，🟢 表示成功，🟡 表示其他状态。模型优先取 `properties.origin_model_name`，缺失或为空时取 `properties.upstream_model_name`，均无值时显示 `Unknown model`。耗时从提交开始，包含排队时间：已完成任务计算到完成时间，未完成任务计算到本次获取列表的时间；时间缺失或异常时显示 `—`。副标题依次显示提交时间、模型名称和非空失败原因。插件名取自 `admin_info.task_plugin.name`，缺失或为空时显示 `Unknown plugin`。Command-L 查看状态、进度、模型、插件、渠道、耗时等任务信息和完整失败原因。时间按运行环境的本地时区显示。空结果与错误提示不能执行。
 
 任务列表回车进入所选任务的产物列表，再回车在浏览器中打开产物；Command-Y 可预览所选产物。任务列表中使用 Command-Return 复制完整任务 ID，或用 Command-C 复制。产物仅在选中任务后查询，不批量预取整页任务的产物。
 

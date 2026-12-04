@@ -182,16 +182,17 @@ test('Alfred keeps server order, returns task IDs and includes complete failure 
   assert.equal(output.skipknowledge, true);
   assert.deepEqual(output.items.map((item: { arg: string }) => item.arg), ['task_queue', 'task_failed']);
   assert.equal(output.items[0].mods.cmd.arg, 'task_queue');
-  assert.match(output.items[0].title, /^🟡 (?:\d+h )?(?:\d+m )?\d+s · requested-model$/);
-  assert.match(output.items[0].subtitle, /^\d{2}\/\d{2}\/\d{4},? \d{2}:\d{2}:\d{2} · Sample Plugin · tester$/);
-  assert.equal(output.items[1].title, '🔴 42s · upstream-model');
+  assert.match(output.items[0].title, /^🟡 (?:\d+h )?(?:\d+m )?\d+s · Sample Plugin · tester$/);
+  assert.match(output.items[0].subtitle, /^\d{2}\/\d{2}\/\d{4},? \d{2}:\d{2}:\d{2} · requested-model$/);
+  assert.equal(output.items[1].title, '🔴 42s · Sample Plugin · tester');
+  assert.match(output.items[1].subtitle, / · upstream-model · Failure reason:/);
   assert.match(output.items[1].subtitle, /Failure reason: 上游失败 完整原因$/);
   assert.match(output.items[1].text.largetype, /上游失败\n完整原因/);
   assert.equal(state.requests[0]!.userId, undefined);
   state.mode = 'unknown-status';
   const unknown = feedback(await run(['task', 'list', '--output-format', 'alfred'], environment));
-  assert.match(unknown.items[0].title, / · Unknown model$/);
-  assert.match(unknown.items[0].subtitle, / · Unknown plugin · tester$/);
+  assert.match(unknown.items[0].title, / · Unknown plugin · tester$/);
+  assert.match(unknown.items[0].subtitle, / · Unknown model$/);
   assert.match(unknown.items[0].text.largetype, /VENDOR_PENDING/);
 });
 
