@@ -2,175 +2,175 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>bundleid</key><string>top.fradeet.new-api-manager</string>
-    <key>category</key><string>Internet</string>
-    <key>createdby</key><string>fradeet</string>
-    <key>name</key><string>New API Manager</string>
-    <key>description</key><string>Browse administrator task logs and open task artifacts</string>
-    <key>disabled</key><false/>
-    <key>version</key><string>0.1.0</string>
-    <key>connections</key>
-    <dict>
-        <key>6C72D952-1BD4-44B9-968B-392CF0A89B13</key>
-        <array>
-            <dict>
-                <key>destinationuid</key><string>501D31F2-3512-4CE9-A6F3-3524A550FA06</string>
-                <key>modifiers</key><integer>0</integer>
-                <key>modifiersubtext</key><string></string>
-                <key>vitoclose</key><false/>
-            </dict>
-            <dict>
-                <key>destinationuid</key><string>0457B574-DA50-492A-A966-64FEC16DDB53</string>
-                <key>modifiers</key><integer>1048576</integer>
-                <key>modifiersubtext</key><string>Copy task ID</string>
-                <key>vitoclose</key><false/>
-            </dict>
-        </array>
-        <key>501D31F2-3512-4CE9-A6F3-3524A550FA06</key>
-        <array>
-            <dict>
-                <key>destinationuid</key><string>60819E65-5D66-4EEC-851F-20900F5595E7</string>
-                <key>modifiers</key><integer>0</integer>
-                <key>modifiersubtext</key><string></string>
-                <key>vitoclose</key><false/>
-            </dict>
-        </array>
-    </dict>
-    <key>objects</key>
-    <array>
-        <dict>
-            <key>uid</key><string>6C72D952-1BD4-44B9-968B-392CF0A89B13</string>
-            <key>type</key><string>alfred.workflow.input.scriptfilter</string>
-            <key>version</key><integer>3</integer>
-            <key>config</key>
-            <dict>
-                <key>keyword</key><string>natask</string>
-                <key>title</key><string>New API Task Logs</string>
-                <key>subtext</key><string>View the latest 20 tasks, or enter a full task ID to search</string>
-                <key>runningsubtext</key><string>Loading task logs…</string>
-                <key>argumenttype</key><integer>1</integer>
-                <key>argumenttreatemptyqueryasnil</key><true/>
-                <key>argumenttrimmode</key><integer>0</integer>
-                <key>alfredfiltersresults</key><false/>
-                <key>escaping</key><integer>102</integer>
-                <key>script</key><string>exec ./cli.mjs task list --page 1 --page-size 20 --output-format alfred --task-id "${1:-}"</string>
-                <key>scriptargtype</key><integer>1</integer>
-                <key>scriptfile</key><string></string>
-                <key>type</key><integer>0</integer>
-                <key>withspace</key><true/>
-                <key>queuedelaycustom</key><integer>3</integer>
-                <key>queuedelayimmediatelyinitially</key><true/>
-                <key>queuedelaymode</key><integer>0</integer>
-                <key>queuemode</key><integer>1</integer>
-                <key>skipuniversalaction</key><true/>
-            </dict>
-        </dict>
-        <dict>
-            <key>uid</key><string>501D31F2-3512-4CE9-A6F3-3524A550FA06</string>
-            <key>type</key><string>alfred.workflow.input.scriptfilter</string>
-            <key>version</key><integer>3</integer>
-            <key>config</key>
-            <dict>
-                <key>keyword</key><string></string>
-                <key>title</key><string>Task Artifacts</string>
-                <key>subtext</key><string>Select an artifact to open</string>
-                <key>runningsubtext</key><string>Loading task artifacts…</string>
-                <key>argumenttype</key><integer>2</integer>
-                <key>alfredfiltersresults</key><false/>
-                <key>escaping</key><integer>102</integer>
-                <key>script</key><string>exec ./cli.mjs task artifacts "${1:-}" --output-format alfred</string>
-                <key>scriptargtype</key><integer>1</integer>
-                <key>scriptfile</key><string></string>
-                <key>type</key><integer>0</integer>
-                <key>queuedelaycustom</key><integer>3</integer>
-                <key>queuedelayimmediatelyinitially</key><true/>
-                <key>queuedelaymode</key><integer>0</integer>
-                <key>queuemode</key><integer>1</integer>
-                <key>skipuniversalaction</key><true/>
-            </dict>
-        </dict>
-        <dict>
-            <key>uid</key><string>60819E65-5D66-4EEC-851F-20900F5595E7</string>
-            <key>type</key><string>alfred.workflow.action.openurl</string>
-            <key>version</key><integer>1</integer>
-            <key>config</key>
-            <dict>
-                <key>browser</key><string></string>
-                <key>url</key><string>{query}</string>
-                <key>skipqueryencode</key><true/>
-                <key>skipvarencode</key><false/>
-                <key>spaces</key><string></string>
-            </dict>
-        </dict>
-        <dict>
-            <key>uid</key><string>0457B574-DA50-492A-A966-64FEC16DDB53</string>
-            <key>type</key><string>alfred.workflow.output.clipboard</string>
-            <key>version</key><integer>3</integer>
-            <key>config</key>
-            <dict>
-                <key>autopaste</key><false/>
-                <key>clipboardtext</key><string>{query}</string>
-                <key>ignoredynamicplaceholders</key><true/>
-                <key>transient</key><false/>
-            </dict>
-        </dict>
-    </array>
-    <key>uidata</key>
-    <dict>
-        <key>6C72D952-1BD4-44B9-968B-392CF0A89B13</key>
-        <dict><key>xpos</key><real>40</real><key>ypos</key><real>40</real></dict>
-        <key>0457B574-DA50-492A-A966-64FEC16DDB53</key>
-        <dict><key>xpos</key><real>320</real><key>ypos</key><real>200</real></dict>
-        <key>501D31F2-3512-4CE9-A6F3-3524A550FA06</key>
-        <dict><key>xpos</key><real>320</real><key>ypos</key><real>40</real></dict>
-        <key>60819E65-5D66-4EEC-851F-20900F5595E7</key>
-        <dict><key>xpos</key><real>600</real><key>ypos</key><real>40</real></dict>
-    </dict>
-    <key>userconfigurationconfig</key>
-    <array>
-        <dict>
-            <key>variable</key><string>BASE_URL</string>
-            <key>label</key><string>New API Site URL</string>
-            <key>type</key><string>textfield</string>
-            <key>description</key><string>Site root URL, without the /api suffix</string>
-            <key>config</key>
-            <dict>
-                <key>default</key><string></string>
-                <key>placeholder</key><string>https://new-api.example.com</string>
-                <key>required</key><true/>
-                <key>trim</key><true/>
-            </dict>
-        </dict>
-        <dict>
-            <key>variable</key><string>MANAGE_TOKEN</string>
-            <key>label</key><string>System Access Token</string>
-            <key>type</key><string>textfield</string>
-            <key>description</key><string>Administrator or Root system access token with log:read and usage:read; enter only the token value</string>
-            <key>config</key>
-            <dict>
-                <key>default</key><string></string>
-                <key>placeholder</key><string></string>
-                <key>required</key><true/>
-                <key>trim</key><true/>
-            </dict>
-        </dict>
-        <dict>
-            <key>variable</key><string>USER_ID</string>
-            <key>label</key><string>Administrator User ID (Optional)</string>
-            <key>type</key><string>textfield</string>
-            <key>description</key><string>Set only if the server requires the New-Api-User header</string>
-            <key>config</key>
-            <dict>
-                <key>default</key><string></string>
-                <key>placeholder</key><string>1</string>
-                <key>required</key><false/>
-                <key>trim</key><true/>
-            </dict>
-        </dict>
-    </array>
-    <key>variables</key><dict><key>NODE_USE_ENV_PROXY</key><string>1</string></dict>
-    <key>readme</key>
-    <string>Requires Alfred Powerpack and Node.js 24+ on PATH.
+	<key>bundleid</key>
+	<string>top.fradeet.new-api-manager</string>
+	<key>category</key>
+	<string>Internet</string>
+	<key>connections</key>
+	<dict>
+		<key>501D31F2-3512-4CE9-A6F3-3524A550FA06</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>60819E65-5D66-4EEC-851F-20900F5595E7</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
+		<key>6C72D952-1BD4-44B9-968B-392CF0A89B13</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>501D31F2-3512-4CE9-A6F3-3524A550FA06</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
+	</dict>
+	<key>createdby</key>
+	<string>fradeet</string>
+	<key>description</key>
+	<string>Browse administrator task logs and open task artifacts</string>
+	<key>disabled</key>
+	<false/>
+	<key>name</key>
+	<string>New API Manager</string>
+	<key>objects</key>
+	<array>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>alfredfiltersresults</key>
+				<false/>
+				<key>alfredfiltersresultsmatchmode</key>
+				<integer>0</integer>
+				<key>argumenttreatemptyqueryasnil</key>
+				<true/>
+				<key>argumenttrimmode</key>
+				<integer>0</integer>
+				<key>argumenttype</key>
+				<integer>1</integer>
+				<key>escaping</key>
+				<integer>102</integer>
+				<key>keyword</key>
+				<string>natask</string>
+				<key>queuedelaycustom</key>
+				<integer>3</integer>
+				<key>queuedelayimmediatelyinitially</key>
+				<true/>
+				<key>queuedelaymode</key>
+				<integer>0</integer>
+				<key>queuemode</key>
+				<integer>1</integer>
+				<key>runningsubtext</key>
+				<string>Loading task logs…</string>
+				<key>script</key>
+				<string>exec ./cli.mjs task list --page 1 --page-size 20 --output-format alfred --task-id "${1:-}"</string>
+				<key>scriptargtype</key>
+				<integer>1</integer>
+				<key>scriptfile</key>
+				<string></string>
+				<key>skipuniversalaction</key>
+				<true/>
+				<key>subtext</key>
+				<string>View the latest 20 tasks, or enter a full task ID to search</string>
+				<key>title</key>
+				<string>New API Task Logs</string>
+				<key>type</key>
+				<integer>0</integer>
+				<key>withspace</key>
+				<true/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.input.scriptfilter</string>
+			<key>uid</key>
+			<string>6C72D952-1BD4-44B9-968B-392CF0A89B13</string>
+			<key>version</key>
+			<integer>3</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>alfredfiltersresults</key>
+				<false/>
+				<key>alfredfiltersresultsmatchmode</key>
+				<integer>0</integer>
+				<key>argumenttreatemptyqueryasnil</key>
+				<false/>
+				<key>argumenttrimmode</key>
+				<integer>0</integer>
+				<key>argumenttype</key>
+				<integer>2</integer>
+				<key>escaping</key>
+				<integer>102</integer>
+				<key>keyword</key>
+				<string></string>
+				<key>queuedelaycustom</key>
+				<integer>3</integer>
+				<key>queuedelayimmediatelyinitially</key>
+				<true/>
+				<key>queuedelaymode</key>
+				<integer>0</integer>
+				<key>queuemode</key>
+				<integer>1</integer>
+				<key>runningsubtext</key>
+				<string>Loading task artifacts…</string>
+				<key>script</key>
+				<string>exec ./cli.mjs task artifacts "${1:-}" --output-format alfred</string>
+				<key>scriptargtype</key>
+				<integer>1</integer>
+				<key>scriptfile</key>
+				<string></string>
+				<key>skipuniversalaction</key>
+				<true/>
+				<key>subtext</key>
+				<string>Select an artifact to open</string>
+				<key>title</key>
+				<string>Task Artifacts</string>
+				<key>type</key>
+				<integer>0</integer>
+				<key>withspace</key>
+				<false/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.input.scriptfilter</string>
+			<key>uid</key>
+			<string>501D31F2-3512-4CE9-A6F3-3524A550FA06</string>
+			<key>version</key>
+			<integer>3</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>browser</key>
+				<string></string>
+				<key>skipqueryencode</key>
+				<true/>
+				<key>skipvarencode</key>
+				<false/>
+				<key>spaces</key>
+				<string></string>
+				<key>url</key>
+				<string>{query}</string>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.action.openurl</string>
+			<key>uid</key>
+			<string>60819E65-5D66-4EEC-851F-20900F5595E7</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+	</array>
+	<key>readme</key>
+	<string>Requires Alfred Powerpack and Node.js 24+ on PATH.
 
 Set BASE_URL and MANAGE_TOKEN in the workflow configuration. The token needs log:read for task logs and usage:read for artifacts. Set USER_ID only if required by the server.
 
@@ -181,5 +181,102 @@ Press Command-Return on a task to copy its ID. Press Command-L to view task deta
 Empty results and errors appear as non-actionable items. Request errors are also written to Alfred's debugger.
 
 Builds update only the CLI and dependency licenses. Edit the workflow definition and these instructions in Alfred.</string>
+	<key>uidata</key>
+	<dict>
+		<key>501D31F2-3512-4CE9-A6F3-3524A550FA06</key>
+		<dict>
+			<key>xpos</key>
+			<real>260</real>
+			<key>ypos</key>
+			<real>40</real>
+		</dict>
+		<key>60819E65-5D66-4EEC-851F-20900F5595E7</key>
+		<dict>
+			<key>xpos</key>
+			<real>480</real>
+			<key>ypos</key>
+			<real>40</real>
+		</dict>
+		<key>6C72D952-1BD4-44B9-968B-392CF0A89B13</key>
+		<dict>
+			<key>xpos</key>
+			<real>40</real>
+			<key>ypos</key>
+			<real>40</real>
+		</dict>
+	</dict>
+	<key>userconfigurationconfig</key>
+	<array>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>default</key>
+				<string></string>
+				<key>placeholder</key>
+				<string>https://new-api.example.com</string>
+				<key>required</key>
+				<true/>
+				<key>trim</key>
+				<true/>
+			</dict>
+			<key>description</key>
+			<string>Site root URL, without the /api suffix</string>
+			<key>label</key>
+			<string>New API Site URL</string>
+			<key>type</key>
+			<string>textfield</string>
+			<key>variable</key>
+			<string>BASE_URL</string>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>default</key>
+				<string></string>
+				<key>placeholder</key>
+				<string></string>
+				<key>required</key>
+				<true/>
+				<key>trim</key>
+				<true/>
+			</dict>
+			<key>description</key>
+			<string>Administrator or Root system access token with log:read and usage:read; enter only the token value</string>
+			<key>label</key>
+			<string>System Access Token</string>
+			<key>type</key>
+			<string>textfield</string>
+			<key>variable</key>
+			<string>MANAGE_TOKEN</string>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>default</key>
+				<string></string>
+				<key>placeholder</key>
+				<string>1</string>
+				<key>required</key>
+				<false/>
+				<key>trim</key>
+				<true/>
+			</dict>
+			<key>description</key>
+			<string>Set only if the server requires the New-Api-User header</string>
+			<key>label</key>
+			<string>Administrator User ID (Optional)</string>
+			<key>type</key>
+			<string>textfield</string>
+			<key>variable</key>
+			<string>USER_ID</string>
+		</dict>
+	</array>
+	<key>variables</key>
+	<dict>
+		<key>NODE_USE_ENV_PROXY</key>
+		<string>1</string>
+	</dict>
+	<key>version</key>
+	<string>0.1.0</string>
 </dict>
 </plist>
