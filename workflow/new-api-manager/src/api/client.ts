@@ -1,9 +1,14 @@
 import ky, { HTTPError } from 'ky';
+import metadata from '../../package.json' with { type: 'json' };
 import type { Config } from '../config.ts';
 import { AppError } from '../errors.ts';
 
 export async function getJSON(config: Config, path: string, scope: 'log:read' | 'usage:read', debug = false, searchParams?: URLSearchParams): Promise<unknown> {
-  const headers: Record<string, string> = { authorization: `Bearer ${config.token}`, accept: 'application/json' };
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${config.token}`,
+    accept: 'application/json',
+    'user-agent': `${metadata.name}/${metadata.version} (Alfred Workflow; fradeet)`,
+  };
   if (config.userId) headers['New-Api-User'] = config.userId;
   const client = ky.create({
     baseUrl: `${config.baseUrl}/`,

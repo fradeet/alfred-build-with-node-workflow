@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { TestContext } from 'node:test';
 import { loadConfig } from '../src/config.ts';
+import metadata from '../package.json' with { type: 'json' };
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -42,6 +44,7 @@ export async function fixture(t: TestContext) {
     loginBodies: [] as unknown[],
   };
   const server = createServer(async (request, response) => {
+    assert.equal(request.headers['user-agent'], `${metadata.name}/${metadata.version} (Alfred Workflow; fradeet)`);
     const url = new URL(request.url!, 'http://localhost');
     let body: unknown = {};
     let status = 200;

@@ -6,6 +6,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import metadata from '../package.json' with { type: 'json' };
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const cli = join(root, 'workflow/cli');
@@ -36,6 +37,7 @@ async function fixture(t: TestContext) {
   t.after(() => rm(directory, { recursive: true, force: true }));
   const state = { mode: 'ok', artifactMode: 'ok', requests: [] as { url: URL; authorization?: string; userId?: string }[] };
   const server = createServer((request, response) => {
+    assert.equal(request.headers['user-agent'], `${metadata.name}/${metadata.version} (Alfred Workflow; fradeet)`);
     const url = new URL(request.url!, 'http://localhost');
     state.requests.push({
       url,

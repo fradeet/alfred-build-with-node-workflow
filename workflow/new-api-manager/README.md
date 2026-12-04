@@ -65,6 +65,8 @@ workflow/new-api-manager/workflow/cli \
 
 结果由服务器按数据库 ID 降序返回。默认仅取第一页，不限制为今天；翻页时再次执行命令。使用 `--debug` 或 `alfred_debug=1` 向 stderr 写入请求方法、路径与 HTTP 状态，不输出凭据或响应体。
 
+所有 API 请求显式携带 `User-Agent: new-api-manager/<version> (Alfred Workflow; fradeet)`，名称与版本从 `package.json` 读取并在构建时打包，运行目录无需附带 `package.json`。更新版本后需重新构建。
+
 请求超时为 10 秒、总预算为 15 秒；网络错误和可重试的 GET 错误最多重试一次。鉴权失败、权限不足及业务失败不会重试。客户端读取并校验实际消费的字段，容忍额外字段、未知状态及空 `action`。
 
 错误退出码为 1。`json` 模式失败时 stdout 为空，错误信息写 stderr；`alfred` 模式另向 stdout 输出一份不可操作的错误反馈 JSON。各级 `--help` 正常退出并输出帮助文本。
