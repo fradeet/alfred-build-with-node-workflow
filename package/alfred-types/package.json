@@ -15,6 +15,9 @@
     "./text-view": {
       "types": "./text-view.d.ts"
     },
+    "./json-utility": {
+      "types": "./json-utility.d.ts"
+    },
     "./environment": {
       "types": "./environment.d.ts"
     },

@@ -46,6 +46,32 @@ console.log(JSON.stringify(result));
 `TextViewVariables` 为字符串映射，用于下游流转和同一会话内脚本重跑时传回状态。
 `rerun` 的范围为 0.1–5.0 秒，仅在视图处于活动状态时触发；类型只约束为 `number`。
 
+普通工作流 JSON 输出使用 `JSONUtility`，可从根入口或 `alfred-types/json-utility` 导入。
+该格式可用于 JSON Utility，也可由 Run Script 等输出文本的对象生成：
+
+```ts
+import type { JSONUtility } from 'alfred-types/json-utility';
+
+const result = {
+  alfredworkflow: {
+    arg: '{query}',
+    config: { browser: 'com.apple.Safari' },
+    variables: { fruit: 'banana' },
+  },
+} satisfies JSONUtility;
+
+console.log(JSON.stringify(result));
+```
+
+类型依据 [JSON Utility JSON 官方文档](https://www.alfredapp.com/help/workflows/utilities/json/json/)。
+`alfredworkflow` 包装对象必填，内部的 `arg`、`config`、`variables` 均可选。
+`arg` 接受字符串或字符串数组；省略会清空 query，使用 `'{query}'` 保留原值。
+`config` 为 JSON 对象，仅覆盖提供的字段；具体字段由下游节点决定，可在画布中右键节点选择
+Copy Configuration 获取。类型检查 JSON 值的结构，具体节点的配置字段由消费方约束。
+`variables` 为字符串映射，供下游工作流流转使用。
+也可单独导入 `JSONUtilityWorkflow`、`JSONUtilityArgument`、`JSONUtilityConfig`、
+`JSONUtilityValue` 和 `JSONUtilityVariables`。
+
 预置环境变量类型可从根入口或 `alfred-types/environment` 导入：
 
 ```ts
