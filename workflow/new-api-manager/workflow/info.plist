@@ -38,64 +38,13 @@
 	<key>createdby</key>
 	<string>fradeet</string>
 	<key>description</key>
-	<string>Browse administrator task logs and open task artifacts</string>
+	<string>Manage your New API account</string>
 	<key>disabled</key>
 	<false/>
 	<key>name</key>
 	<string>New API Manager</string>
 	<key>objects</key>
 	<array>
-		<dict>
-			<key>config</key>
-			<dict>
-				<key>alfredfiltersresults</key>
-				<false/>
-				<key>alfredfiltersresultsmatchmode</key>
-				<integer>0</integer>
-				<key>argumenttreatemptyqueryasnil</key>
-				<true/>
-				<key>argumenttrimmode</key>
-				<integer>0</integer>
-				<key>argumenttype</key>
-				<integer>1</integer>
-				<key>escaping</key>
-				<integer>102</integer>
-				<key>keyword</key>
-				<string>natask</string>
-				<key>queuedelaycustom</key>
-				<integer>3</integer>
-				<key>queuedelayimmediatelyinitially</key>
-				<true/>
-				<key>queuedelaymode</key>
-				<integer>0</integer>
-				<key>queuemode</key>
-				<integer>1</integer>
-				<key>runningsubtext</key>
-				<string>Loading task logs…</string>
-				<key>script</key>
-				<string>exec ./cli task list --page 1 --page-size 20 --output-format alfred --task-id "${1:-}"</string>
-				<key>scriptargtype</key>
-				<integer>1</integer>
-				<key>scriptfile</key>
-				<string></string>
-				<key>skipuniversalaction</key>
-				<true/>
-				<key>subtext</key>
-				<string>View the latest 20 tasks, or enter a full task ID to search</string>
-				<key>title</key>
-				<string>New API Task Logs</string>
-				<key>type</key>
-				<integer>0</integer>
-				<key>withspace</key>
-				<true/>
-			</dict>
-			<key>type</key>
-			<string>alfred.workflow.input.scriptfilter</string>
-			<key>uid</key>
-			<string>6C72D952-1BD4-44B9-968B-392CF0A89B13</string>
-			<key>version</key>
-			<integer>3</integer>
-		</dict>
 		<dict>
 			<key>config</key>
 			<dict>
@@ -144,6 +93,57 @@
 			<string>alfred.workflow.input.scriptfilter</string>
 			<key>uid</key>
 			<string>501D31F2-3512-4CE9-A6F3-3524A550FA06</string>
+			<key>version</key>
+			<integer>3</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>alfredfiltersresults</key>
+				<false/>
+				<key>alfredfiltersresultsmatchmode</key>
+				<integer>0</integer>
+				<key>argumenttreatemptyqueryasnil</key>
+				<true/>
+				<key>argumenttrimmode</key>
+				<integer>0</integer>
+				<key>argumenttype</key>
+				<integer>1</integer>
+				<key>escaping</key>
+				<integer>102</integer>
+				<key>keyword</key>
+				<string>natask</string>
+				<key>queuedelaycustom</key>
+				<integer>3</integer>
+				<key>queuedelayimmediatelyinitially</key>
+				<true/>
+				<key>queuedelaymode</key>
+				<integer>0</integer>
+				<key>queuemode</key>
+				<integer>1</integer>
+				<key>runningsubtext</key>
+				<string>Loading task logs…</string>
+				<key>script</key>
+				<string>exec ./cli task list --page 1 --page-size 20 --output-format alfred --task-id "${1:-}"</string>
+				<key>scriptargtype</key>
+				<integer>1</integer>
+				<key>scriptfile</key>
+				<string></string>
+				<key>skipuniversalaction</key>
+				<true/>
+				<key>subtext</key>
+				<string>View the latest 20 tasks, or enter a full task ID to search</string>
+				<key>title</key>
+				<string>New API Task Logs</string>
+				<key>type</key>
+				<integer>0</integer>
+				<key>withspace</key>
+				<true/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.input.scriptfilter</string>
+			<key>uid</key>
+			<string>6C72D952-1BD4-44B9-968B-392CF0A89B13</string>
 			<key>version</key>
 			<integer>3</integer>
 		</dict>
@@ -278,5 +278,7 @@ Builds update only the CLI and dependency licenses. Edit the workflow definition
 	</dict>
 	<key>version</key>
 	<string>0.1.0</string>
+	<key>webaddress</key>
+	<string>https://github.com/fradeet/alfred-build-with-node-workflow</string>
 </dict>
 </plist>
