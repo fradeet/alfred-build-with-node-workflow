@@ -12,6 +12,9 @@
     "./script-filter": {
       "types": "./script-filter.d.ts"
     },
+    "./text-view": {
+      "types": "./text-view.d.ts"
+    },
     "./environment": {
       "types": "./environment.d.ts"
     },

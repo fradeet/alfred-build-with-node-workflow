@@ -24,6 +24,28 @@ console.log(JSON.stringify(result));
 `preselect` 仅用于 Grid View，`rerun` 仅用于 Script Filter。
 时间范围与整数约束通过注释说明，类型包不进行运行时校验。
 
+Text View 的 JSON 输出使用 `TextView`，可从根入口或 `alfred-types/text-view` 导入：
+
+```ts
+import type { TextView } from 'alfred-types/text-view';
+
+const result = {
+  response: 'New content',
+  footer: 'Generating…',
+  behaviour: { response: 'append', scroll: 'end', inputfield: 'select' },
+  variables: { stream_id: 'example' },
+  rerun: 0.5,
+} satisfies TextView;
+
+console.log(JSON.stringify(result));
+```
+
+类型依据 [Text View JSON 官方文档](https://www.alfredapp.com/help/workflows/user-interface/text/json/)。
+`response` 必填，其余字段可选。`actionoutput: true` 会关闭视图并自动将 `response` 传给下游对象。
+`behaviour` 使用官方拼写，限制文本更新、滚动和输入框处理的可选值；可单独导入 `TextViewBehaviour`。
+`TextViewVariables` 为字符串映射，用于下游流转和同一会话内脚本重跑时传回状态。
+`rerun` 的范围为 0.1–5.0 秒，仅在视图处于活动状态时触发；类型只约束为 `number`。
+
 预置环境变量类型可从根入口或 `alfred-types/environment` 导入：
 
 ```ts
