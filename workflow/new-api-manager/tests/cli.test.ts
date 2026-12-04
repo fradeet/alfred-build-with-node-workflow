@@ -181,7 +181,6 @@ test('Alfred keeps server order, returns task IDs and includes complete failure 
   const output = feedback(result);
   assert.equal(output.skipknowledge, true);
   assert.deepEqual(output.items.map((item: { arg: string }) => item.arg), ['task_queue', 'task_failed']);
-  assert.equal(output.items[0].mods.cmd.arg, 'task_queue');
   assert.match(output.items[0].title, /^🟡 (?:\d+h )?(?:\d+m )?\d+s · Sample Plugin · tester$/);
   assert.match(output.items[0].subtitle, /^\d{2}\/\d{2}\/\d{4},? \d{2}:\d{2}:\d{2} · requested-model$/);
   assert.equal(output.items[1].title, '🔴 42s · Sample Plugin · tester');

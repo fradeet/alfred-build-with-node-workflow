@@ -64,7 +64,6 @@ export function taskFeedback(page: TaskPage): ScriptFilter {
           ...(task.fail_reason ? [`Failure reason: ${task.fail_reason.replace(/\s+/g, ' ')}`] : []),
         ].join(' · '),
         arg: task.task_id,
-        mods: { cmd: { arg: task.task_id, subtitle: 'Copy task ID' } },
         text: { copy: task.task_id, largetype: detail },
       };
     }),
