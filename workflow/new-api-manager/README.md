@@ -13,7 +13,7 @@ pnpm --filter new-api-manager typecheck
 pnpm --filter new-api-manager test
 ```
 
-运行目录为 `workflow/new-api-manager/workflow/`，包含 `info.plist`、捆绑依赖的可执行 `cli.mjs` 和第三方许可证。按仓库现有方式同步此目录到 Alfred；构建不安装工作流，也不重写 `info.plist`。通过 Alfred 导出时选择该运行目录，配置文件 `dev_temp/.env` 位于运行目录外。
+运行目录为 `workflow/new-api-manager/workflow/`，包含 `info.plist`、捆绑依赖的可执行 `cli` 和第三方许可证。按仓库现有方式同步此目录到 Alfred；构建不安装工作流，也不重写 `info.plist`。通过 Alfred 导出时选择该运行目录，配置文件 `dev_temp/.env` 位于运行目录外。
 
 ## 配置
 
@@ -32,21 +32,21 @@ pnpm --filter new-api-manager test
 以下命令在仓库根目录运行：
 
 ```sh
-workflow/new-api-manager/workflow/cli.mjs \
+workflow/new-api-manager/workflow/cli \
   --env-file workflow/new-api-manager/dev_temp/.env \
   task list --page 1 --page-size 20 --output-format json
 
-workflow/new-api-manager/workflow/cli.mjs \
+workflow/new-api-manager/workflow/cli \
   --env-file workflow/new-api-manager/dev_temp/.env \
   task list --status FAILURE --page 1 --page-size 20 --output-format alfred
 
-workflow/new-api-manager/workflow/cli.mjs task list --help
+workflow/new-api-manager/workflow/cli task list --help
 
-workflow/new-api-manager/workflow/cli.mjs \
+workflow/new-api-manager/workflow/cli \
   --env-file workflow/new-api-manager/dev_temp/.env \
   task artifacts task_xxx --output-format json
 
-workflow/new-api-manager/workflow/cli.mjs \
+workflow/new-api-manager/workflow/cli \
   --env-file workflow/new-api-manager/dev_temp/.env \
   task artifacts task_xxx --output-format alfred
 ```
@@ -84,13 +84,13 @@ workflow/new-api-manager/workflow/cli.mjs \
 Script Filter 使用 `/bin/bash` 和 argv 传参，命令如下：
 
 ```sh
-exec ./cli.mjs task list --page 1 --page-size 20 --output-format alfred --task-id "${1:-}"
+exec ./cli task list --page 1 --page-size 20 --output-format alfred --task-id "${1:-}"
 ```
 
 任务列表节点只通过 `arg` 输出任务 ID 字符串，下游产物 Script Filter 使用 `/bin/bash` 接收该 ID 并显式调用 CLI：
 
 ```sh
-exec ./cli.mjs task artifacts "${1:-}" --output-format alfred
+exec ./cli task artifacts "${1:-}" --output-format alfred
 ```
 
 该节点以 argv 模式接收单个 ID，不依赖 Script Filter 之间传递完整命令参数数组。产物节点将 `content_url` 传给 Open URL 节点，完整保留签名查询参数。带签名的产物链接不写入诊断日志或文件缓存。

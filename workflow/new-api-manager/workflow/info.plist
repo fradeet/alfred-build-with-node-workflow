@@ -73,7 +73,7 @@
 				<key>runningsubtext</key>
 				<string>Loading task logs…</string>
 				<key>script</key>
-				<string>exec ./cli.mjs task list --page 1 --page-size 20 --output-format alfred --task-id "${1:-}"</string>
+				<string>exec ./cli task list --page 1 --page-size 20 --output-format alfred --task-id "${1:-}"</string>
 				<key>scriptargtype</key>
 				<integer>1</integer>
 				<key>scriptfile</key>
@@ -124,7 +124,7 @@
 				<key>runningsubtext</key>
 				<string>Loading task artifacts…</string>
 				<key>script</key>
-				<string>exec ./cli.mjs task artifacts "${1:-}" --output-format alfred</string>
+				<string>exec ./cli task artifacts "${1:-}" --output-format alfred</string>
 				<key>scriptargtype</key>
 				<integer>1</integer>
 				<key>scriptfile</key>

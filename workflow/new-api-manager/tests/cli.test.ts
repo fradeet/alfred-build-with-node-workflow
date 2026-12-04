@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const cli = join(root, 'workflow/cli.mjs');
+const cli = join(root, 'workflow/cli');
 const task = {
   id: 439, created_at: 1796305697, updated_at: 1796305700,
   task_id: 'task_queue', platform: 'zy', action: '', status: 'QUEUED', progress: '20%',
@@ -297,7 +297,7 @@ test('standalone runtime executes the actual plist Script Filter and preserves c
   const searched = await run(['-c', filter.config.script, 'script-filter', query], env, runtime, '/bin/bash');
   assert.equal(searched.code, 0, searched.stderr);
   assert.equal(state.requests.at(-1)!.url.searchParams.get('task_id'), query);
-  const direct = await run(['task', 'list', '--output-format', 'alfred'], env, directory, join(runtime, 'cli.mjs'));
+  const direct = await run(['task', 'list', '--output-format', 'alfred'], env, directory, join(runtime, 'cli'));
   assert.equal(direct.code, 0, direct.stderr);
   assert.equal(feedback(direct).items[0].arg, task.task_id);
   const missing = await run(['-c', filter.config.script, 'script-filter', ''], { ...env, MANAGE_TOKEN: '' }, runtime, '/bin/bash');

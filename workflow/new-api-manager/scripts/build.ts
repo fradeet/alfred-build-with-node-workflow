@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { chmod, readFile, rename, writeFile } from 'node:fs/promises';
+import { chmod, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -7,7 +7,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const result = await build({
   absWorkingDir: root,
   entryPoints: ['src/cli.ts'],
-  outfile: 'workflow/cli.mjs',
+  outfile: 'workflow/cli',
   bundle: true,
   platform: 'node',
   target: 'node24',
@@ -17,7 +17,7 @@ const result = await build({
 });
 const output = result.outputFiles[0];
 if (!output) throw new Error('CLI build produced no output');
-const target = join(root, 'workflow/cli.mjs');
+const target = join(root, 'workflow/cli');
 const temporary = `${target}.${process.pid}.tmp`;
 await writeFile(temporary, output.contents, { mode: 0o755 });
 await chmod(temporary, 0o755);
