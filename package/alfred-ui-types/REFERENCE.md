@@ -54,9 +54,10 @@
 | 1. 组件元信息 | 完成 | 统一配置、更新投影、getter、函数和已确认事件；正反类型测试 |
 | 2. 局部关联 | 完成 | 模板名与参数、独立 picker 选项推导、递归父布局约束、persist → bundleid；Sound Board 接入 |
 | 3. 组件引用 | 完成 | ID Registry、getter 路径与 self、按目标组件约束操作；纯类型二次检查入口 |
-| 4. DataView | 待实施 | 单元格局部作用域、绑定、行契约与过滤、增量操作 |
-| 5. 变量与处理阶段 | 待实施 | 显式变量契约、占位符值类型、作用域与 Pulse 检查 |
-| 6. 全局诊断 | 待实施 | 唯一性、窗口条件、布局和范围诊断；独立运行时校验模块 |
+| 4. DataView | 已实现静态契约 | 单元格局部作用域、绑定路径、业务行契约、过滤与增量更新；选择保留 null、UID 保持开放 |
+| 5. 变量与处理阶段 | 已实现显式入口 | 变量名称/值契约、getter 值类型、处理阶段和 Pulse 检查；脚本与文件声明不代替运行时校验 |
+| 6. 全局诊断 | 部分实现 | 确定元组唯一性、模板循环、可选窗口与部分字面量诊断；完整范围和运行时校验器仍不提供 |
+| 7. Typestate | 已实现静态迁移 | 完整树状态、固定命令顺序、同步动作及声明的脚本结果；动态/异步边界显式保留 unknown |
 
 基础协议声明保持兼容。`defineUI()` 提供编译期检查和原样返回配置的函数，不执行运行时校验，也不把动态 UI 的初始结构视为全生命周期状态。边界行为未确认时采用提示或记录，不将其提升为原生解析错误。
 
@@ -65,3 +66,15 @@
 `ReferencedAlfredUI` 是已定义对象的第二遍纯类型检查，检查嵌套事件/菜单/快捷键及 JSON 回调。getter 名称检查与占位符处理阶段、值类型检查分开；后两者属于第五阶段。动态状态、重复 ID 与超过递归上限的结构仍不保证。API、限制与使用示例见 README 的“组件 ID 与动作引用”。
 
 2026-12-03：新增 `defineUI()` 和 `StrictAlfredUI`，组合基础协议、上下文和引用检查；从同一输入推导模板表与 Registry，递归检查保留在输入类型中的额外键。`const` 类型参数保留字面量，单个配置参数先用 `StrictAlfredUI` 判断是否有效，仅在失败后投影 `UIError<路径, 原因>` 到错误字段；无法细分的联合关系保留整体错误，不能因诊断投影丢失信息而接受非法配置。声明继续使用 TypeScript 5.0 语法。`defineUI.withReferences<Additional>()` 允许补充外部引用契约。包附带无依赖的 CommonJS `index.js`，同时支持 ESM 命名导入；运行时不遍历或修改配置。此入口不新增协议约束，也不补齐第四至第六阶段的动态校验。
+
+2026-12-04：增加显式 `UIContract`、`withContract()`、变量/处理阶段/单元格推导和 `defineActions()`。普通 defineUI 保留原有开放变量与 getter 名称检查边界，同时增加静态 picker 选择、已实例化模板结果和确定元组 ID 冲突检查；契约入口使用逐阶段迁移检查内联 JSON 动作。`TemplateParameters` 保持原有 JSONValue 投影，另增 `TypedTemplateParameters`。
+
+状态迁移以完整树为来源，Registry 是派生结果。删除移除后代；替换采用官方 retainids 默认值和实例 ID；插入/替换关联父布局；布局与选项修改供后续状态使用。JSON 命令顺序依据 [JSON Actions](https://www.alfredapp.com/help/alfredui/actions/json/)，不是 JS 属性插入顺序。父子目标在同一映射中的顺序未确认，因此作为本库严格检查规则拒绝，不声称 Alfred 必然报解析错误。
+
+JSON 命令直接 getter 的阶段限制、变量捕获和 file/fileraw 的区别依据官方占位符及 JSON Actions 文档；finish 使用其文档说明的动态参数。脚本 argv 序列化与异步约束依据 [Actions](https://www.alfredapp.com/help/alfredui/actions/)。对话框取消与延后回调不视为必然完成；无声明脚本、动态命令和 async 带来 unknown 生命周期，不能继续假定初始树有效。
+
+DataView.selected 的行对象依据官方 Actions 中 basket_list.selected.name 的示例，以及 DataView 页面关于空选中项为 null 的说明。基础元信息保留开放 JSONObject；显式 rows 契约才关联业务字段与绑定字段。getter 类型不收窄到初始 UID 或初始选中项。setter 仍是已有协议投影，未扩展为实测原生支持矩阵。
+
+`UIDiagnostics` 是可选的纯类型诊断联合。borderless/toolbar、cornerradius 等结果是属性生效条件提示；DataView 列数范围提示描述 Alfred 的限制行为，均不自动升级为错误。动态数组不能证明 ID 唯一性，超出树分析深度以 uncertainty 记录。独立运行时校验模块仍作为后续可选工作，不随本次类型增强引入。
+
+本次性能抽查使用仓库安装的编译器：变更前原类型用例 Check time 约 0.44 秒、132 万次实例化；新增声明后的原消费用例（含新的 ESM/CJS 导入检查）约 0.57 秒、209 万次实例化。完整新套件还包含状态分支、局部绑定与失败诊断用例，约 4 秒、778 万次实例化；它与原套件覆盖范围不同，不直接比较总时间。以上是本机单次观测，不作为稳定性能承诺。普通数组和宽泛模板源不强行展开，以避免泛型声明出现过深实例化。

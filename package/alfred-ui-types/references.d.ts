@@ -31,6 +31,8 @@ type CompositeParams<S extends string, P> = S extends `${infer Head}{param:${inf
 type Substitute<T, P, D extends readonly unknown[] = []> = D['length'] extends 20 ? T
   : T extends string ? ParamString<T, P>
   : T extends object ? { [K in keyof T]: Substitute<T[K], P, [...D, 0]> } : T;
+/** Internal shared template substitution; not re-exported from the package entry. */
+export type { Substitute as SubstituteParameters };
 type Overrides<Base, Instance> = Omit<Base, Extract<keyof Instance, 'id' | 'constraints'>>
   & Pick<Instance, Extract<keyof Instance, 'id' | 'constraints'>>;
 type Resolve<C, T, D extends readonly unknown[] = []> = D['length'] extends 20 ? C
@@ -77,7 +79,8 @@ type Getters<C> = Kind<C> extends infer K ? K extends ComponentKind
   ? unknown extends ComponentGettersFor<K> ? never : ComponentGettersFor<K> : never : never;
 type Paths<T, D extends readonly unknown[] = []> = D['length'] extends 8 ? never
   : T extends readonly unknown[] ? never
-  : T extends object ? { [K in keyof T & string]: K | `${K}.${Paths<T[K], [...D, 0]>}` }[keyof T & string]
+  : T extends object ? string extends keyof T ? string
+    : { [K in keyof T & string]: K | `${K}.${Paths<T[K], [...D, 0]>}` }[keyof T & string]
   : never;
 type ValuesFor<ID extends string, C> = `{value:${ID}.${Paths<Getters<C>>}}`;
 /**

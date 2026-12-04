@@ -53,8 +53,20 @@ test('compiler errors identify the field, path and reason without asking for ano
         source: "defineUI.withReferences<{ browser: { type: 'webkitview' } }>()({ window: { root: { events: { action: { type: 'function', src: 'browser', args: 'selectnext' } } } } });",
         field: 'args:', path: 'window.root.events.action.args', reason: 'Unsupported function',
       },
+      {
+        source: "defineActions<StateOf<{ window: { root: { type: 'label'; id: 'title' } } }>>()({ update: { ids: { missing: { text: 'x' } } } });",
+        field: 'missing:', path: 'update.ids.missing', reason: 'Unknown target',
+      },
+      {
+        source: "defineActions<StateOf<{ window: { root: { type: 'picker'; id: 'fruit'; items: readonly [{ value: 'a' }] } } }>>()({ functions: { ids: { fruit: 'reload' } } });",
+        field: 'fruit:', path: 'functions.ids.fruit', reason: 'Unsupported component function',
+      },
+      {
+        source: "defineActions<StateOf<{ window: { root: { type: 'checkbox'; id: 'toggle' } } }, { variables: { mode: string } }>>()({ update: { ids: { toggle: { checked: '{var:mode}' } } } });",
+        field: 'checked:', path: 'update.ids.toggle.checked', reason: 'Resolved value does not match',
+      },
     ];
-    writeFileSync(join(directory, 'probe.mts'), ["import { defineUI } from 'alfred-ui-types';", ...cases.map(value => value.source)].join('\n'));
+    writeFileSync(join(directory, 'probe.mts'), ["import { defineUI, defineActions, type StateOf } from 'alfred-ui-types';", ...cases.map(value => value.source)].join('\n'));
     writeFileSync(join(directory, 'tsconfig.json'), JSON.stringify({
       compilerOptions: { strict: true, exactOptionalPropertyTypes: true, noEmit: true,
         target: 'ESNext', module: 'NodeNext', moduleResolution: 'NodeNext', types: [] },

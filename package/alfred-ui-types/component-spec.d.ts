@@ -6,7 +6,8 @@ import type {
 import type { BasicDataProviderUpdate } from './data.js';
 import type { PickerFunction, TextAreaFunction, DataViewFunction, WebKitViewFunction } from './actions.js';
 import type { EventTrigger } from './events.js';
-import type { Image, Input } from './values.js';
+import type { Image, Input, JSONObject } from './values.js';
+import type { NativeShape } from './model.js';
 
 /** 分发式更新投影；沿用 ComponentUpdate 的建模边界，并按组件筛选字段。 */
 type Updates<C> = C extends unknown ? Partial<Omit<C, 'type' | 'id' | 'data'>> & (
@@ -32,7 +33,7 @@ type Spec<C, G, F = never, E = unknown> = {
 export interface ComponentSpecMap {
   view: Spec<View, Record<never, never>>;
   label: Spec<Label, { text: string }>;
-  button: Spec<Button, { text: string; image: Image | null }, never, 'actioned' | 'mousedown'>;
+  button: Spec<Button, { text: string; image: NativeShape<Image> | null }, never, 'actioned' | 'mousedown'>;
   checkbox: Spec<Checkbox, { text: string; checked: boolean }, never, 'changed'>;
   picker: Spec<Picker, { selected: { text: string; value: string } }, PickerFunction, 'changed'>;
   textfield: Spec<TextField, { text: string }, never, 'actioned' | 'changed' | 'typingstopped'>;
@@ -40,8 +41,8 @@ export interface ComponentSpecMap {
   textarea: Spec<TextArea, { text: string }, TextAreaFunction, 'changed' | 'typingstopped'>;
   markdownarea: Spec<MarkdownArea, Record<never, never>>;
   progress: Spec<Progress, { progress: number }>;
-  imageview: Spec<ImageView, { image: Image | null }>;
-  dataview: Spec<DataView, Record<never, never>, DataViewFunction>;
+  imageview: Spec<ImageView, { image: NativeShape<Image> | null }>;
+  dataview: Spec<DataView, { selected: JSONObject | null }, DataViewFunction>;
   webkitview: Spec<WebKitView, { src: string }, WebKitViewFunction, 'changed'>;
   file: { config: FileComponent; update: unknown; getters: unknown; functions: unknown; triggers: unknown };
   template: { config: TemplateComponent; update: unknown; getters: unknown; functions: unknown; triggers: unknown };

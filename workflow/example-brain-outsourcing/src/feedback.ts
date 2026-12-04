@@ -1,8 +1,13 @@
-import type { JSONActions } from 'alfred-ui-types';
+import { defineActions } from 'alfred-ui-types';
+import type { JSONActions, StateOf } from 'alfred-ui-types';
+import type { ui } from './ui.ts';
 import { question } from './history.ts';
 
+// Feedback targets are checked against the actual initial component tree.
+const defineFeedback = defineActions<StateOf<typeof ui>>();
+
 export function ready(text: string, clearPrompt = true): JSONActions {
-  return {
+  return defineFeedback({
     pulse: { interval: 0 },
     variables: { stop_streaming: false, stream_id: null },
     update: { ids: {
@@ -15,23 +20,23 @@ export function ready(text: string, clearPrompt = true): JSONActions {
       chatList: { enabled: true },
       promptField: { enabled: true, focus: true, ...(clearPrompt ? { text: '' } : {}) },
     } },
-  };
+  });
 }
 
 export function submissionFailed(text: string): JSONActions {
   // No response fragment exists yet, so do not use ready() / replacelast here.
-  return {
+  return defineFeedback({
     sound: { src: 'Basso' },
     variables: { submission_followup: {} },
     update: { ids: {
       chatArea: { text: `\n\n${text}`, behaviour: { mode: 'append', scroll: 'end' } },
       promptField: { focus: true },
     } },
-  };
+  });
 }
 
 export function streaming(chatFile: string, streamId: string, prompt: string, newChat: boolean): JSONActions {
-  return {
+  return defineFeedback({
     pulse: { interval: 0.1 },
     variables: {
       current_chat_file: chatFile, stream_id: streamId, stop_streaming: false,
@@ -53,5 +58,5 @@ export function streaming(chatFile: string, streamId: string, prompt: string, ne
       },
       promptField: { enabled: false },
     } },
-  };
+  });
 }

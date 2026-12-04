@@ -8,5 +8,13 @@ function defineUI(ui) {
 defineUI.withReferences = function withReferences() {
   return defineUI;
 };
+defineUI.withContract = function withContract() {
+  return defineUI;
+};
+
+function defineActions() {
+  return function identity(commands) { return commands; };
+}
 
 exports.defineUI = defineUI;
+exports.defineActions = defineActions;

@@ -10,6 +10,15 @@ export type * from './data.js';
 export type * from './actions.js';
 export type * from './component-spec.js';
 export type * from './inference.js';
+export type { TypedTemplateParameters } from './template-inference.js';
+export type { UIContract, ScriptContract } from './contracts.js';
+export type { VariablesOf, VariableValuesOf, VariableReference, ScriptVariablesOf, PossibleScriptVariablesOf, ScriptEnvironmentOf } from './variables.js';
+export type { UIState, StateOf, RegistryOf, SheetRegistryOf } from './state.js';
+export type { ProcessingStage, ActionContext, ValueOf, ResolveInput, ScriptArgumentsOf } from './placeholders.js';
+export type { CellRegistry, BindingPaths, BindingPatchFor, DataRowFor, DataReference, BasicDataFilterFor, DataModifyFor } from './data-inference.js';
+export type { UIDiagnostic, UIDiagnostics } from './inspection.js';
+export { defineActions } from './transitions.js';
+export type { ApplyJSONActions, ApplyAction, ApplyActions, InsertRegistry, RemoveRegistry, ReplaceRegistry } from './transitions.js';
 export type {
   WindowTarget, ReferenceRegistry, ComponentRegistry, UIRegistry, ValueReference,
   FunctionActionFor, JSONActionsFor, ActionFor, CheckedAction, ReferencedAlfredUI,

@@ -1,0 +1,82 @@
+import type { ComponentGettersFor, ComponentKind } from './component-spec.js';
+import type { UIState, RegistryOf } from './state.js';
+import type { Field, Kind, At, Widen, Merge, ContainsNever } from './model.js';
+import type { JSONObject } from './values.js';
+import type { DataRowFor } from './data-inference.js';
+import type { NormalizeTree } from './tree.js';
+
+/** Processing contexts deliberately distinguish UI construction, actions, and Pulse. */
+export type ProcessingStage = 'initial' | 'event' | 'json' | 'filter' | 'cell' | 'pulse' | 'finish' | 'template';
+/** Attach self and row context without adding properties to UI JSON. */
+export type ActionContext<S extends UIState, Self = never, Row = never> = { state: S; self: Self; row: Row };
+type State<C> = C extends UIState ? C : C extends { state: infer S extends UIState } ? S : never;
+type Registry<C> = C extends UIState ? RegistryOf<C>
+  : C extends { state: infer S extends UIState } ? Merge<RegistryOf<S>, Field<C, 'local'>> : C;
+type Variables<C> = [State<C>] extends [never] ? {} : State<C>['variables'];
+type Contract<C> = [State<C>] extends [never] ? {} : State<C>['contract'];
+type RowFor<C, Node> = Node extends { id: infer ID extends keyof Field<Contract<C>, 'rows'> }
+  ? DataRowFor<NormalizeTree<Field<Field<Node, 'cell'>, 'root'>, Field<State<C>, 'templates'>, Field<Contract<C>, 'files'>>,
+    Extract<Field<Contract<C>, 'rows'>[ID], object>>
+  : Node extends { data: { src: readonly (infer Row)[] } } ? [Row] extends [never] ? JSONObject : Widen<Row> : JSONObject;
+type PickerValue<N> = N extends { items: readonly (infer I)[] } ? I extends { type: 'separator' } ? never
+  : I extends { value: infer V extends string } ? V : string : string;
+/** Context-dependent getter values, retaining complete protocol capabilities. */
+export type GettersOf<C, Node> = Kind<Node> extends 'dataview' ? { selected: RowFor<C, Node> | null }
+  : Kind<Node> extends 'picker' ? { selected: { text: string; value:
+    Contract<C> extends { closedPickers: true } ? PickerValue<Node> : string } }
+  : Kind<Node> extends infer K extends ComponentKind ? ComponentGettersFor<K> : never;
+type Self<C> = C extends { self: infer N } ? N : never;
+type Getter<C, Ref extends string> = Ref extends `self.${infer P}` ? At<GettersOf<C, Self<C>>, P> : {
+  [ID in keyof Registry<C> & string]: Ref extends `${ID}.${infer P}` ? At<GettersOf<C, Registry<C>[ID]>, P> : never
+}[keyof Registry<C> & string];
+/** Resolve an entire getter placeholder. Invalid paths are never; nullable values stay nullable. */
+export type ValueOf<C, Ref extends string> = [State<C>] extends [never]
+  ? Ref extends `{value:${infer P}}` ? Getter<C, P> : never
+  : State<C>['phase'] extends 'active' ? Ref extends `{value:${infer P}}` ? Getter<C, P> : never : never;
+type DynamicStage<S> = S extends 'event' | 'cell' | 'filter' | 'finish' ? true : false;
+type Whole<C, K extends string, P extends string, Stage extends ProcessingStage, D extends readonly unknown[] = []> =
+  K extends 'var' ? P extends keyof Variables<C> ? Variables<C>[P] : never
+  : K extends 'value' ? DynamicStage<Stage> extends true ? ValueOf<C, `{value:${P}}`> : never
+  : K extends 'data' ? Stage extends 'cell' ? C extends { row: infer R } ? At<R, P> : never : never
+  : K extends 'const' ? Stage extends 'pulse' ? never : P extends keyof Field<Contract<C>, 'constants'>
+    ? Field<Contract<C>, 'constants'>[P] : Contract<C> extends { constants: object } ? never : unknown
+  : K extends 'file' | 'fileraw' ? Stage extends 'pulse' ? never : P extends keyof Field<Contract<C>, 'files'>
+    ? K extends 'file' ? ResolveInput<C, Field<Contract<C>, 'files'>[P], Stage, [...D, 0]>
+      : Field<Contract<C>, 'files'>[P] : Contract<C> extends { files: object } ? never : unknown
+  : K extends 'param' ? Stage extends 'template' ? unknown : never : never;
+type PlaceholderKind = 'var' | 'value' | 'data' | 'const' | 'file' | 'fileraw' | 'param';
+type CheckKind<C, S extends string, K extends PlaceholderKind, Stage extends ProcessingStage, D extends readonly unknown[]> =
+  D['length'] extends 20 ? 'unknown' : S extends `${string}{${K}:${infer P}}${infer Tail}`
+    ? Stage extends 'pulse' ? false : [Whole<C, K, P, Stage, D>] extends [never] ? false
+      : CheckKind<C, Tail, K, Stage, [...D, 0]> : true;
+type CompositeChecks<C, S extends string, Stage extends ProcessingStage, D extends readonly unknown[]> = {
+  [K in PlaceholderKind]: CheckKind<C, S, K, Stage, D>
+}[PlaceholderKind];
+type Composite<C, S extends string, Stage extends ProcessingStage, D extends readonly unknown[]> =
+  false extends CompositeChecks<C, S, Stage, D> ? never
+    : 'unknown' extends CompositeChecks<C, S, Stage, D> ? unknown : string;
+type ResolveString<C, S extends string, Stage extends ProcessingStage, D extends readonly unknown[]> =
+  string extends S ? string : S extends `{${infer K}:${infer P}}`
+    ? K extends PlaceholderKind ? P extends `${string}}${string}` ? Composite<C, S, Stage, D> : Whole<C, K, P, Stage, D>
+      : S extends `${string}{${PlaceholderKind}:${string}` ? Composite<C, S, Stage, D> : S
+    : S extends `${string}{${PlaceholderKind}:${string}` ? Composite<C, S, Stage, D> : S;
+/**
+ * Resolve literal placeholders and their processing stage. No runtime values are read.
+ * A complete value keeps its logical type; composite text is string. Unknown files/constants
+ * are unknown, rather than a claim that the desired property type was proved.
+ */
+export type ResolveInput<C, V, Stage extends ProcessingStage = 'event', D extends readonly unknown[] = []> =
+  D['length'] extends 20 ? unknown : V extends string ? ResolveString<C, V, Stage, D>
+  : V extends object ? { [K in keyof V]: ResolveInput<C, V[K], Stage, [...D, 0]> } : V;
+
+type Flatten<A extends readonly unknown[]> = A extends readonly [infer H, ...infer R]
+  ? H extends readonly unknown[] ? [...Flatten<H>, ...Flatten<R>] : [H, ...Flatten<R>]
+  : number extends A['length'] ? unknown[] : [];
+type LogicalArgs<C, A> = A extends { args: infer Args }
+  ? ResolveInput<C, Args, C extends { row: unknown } ? 'cell' : 'event'> extends infer R
+    ? R extends readonly unknown[] ? A extends { flattenarrayargs: true } ? Flatten<R> : R : [R] : never : [];
+type Transport<A> = A extends readonly unknown[] ? { [K in keyof A]: A[K] extends string ? A[K] : string } : never;
+/** Logical JSON parameters versus transported process argv. Objects/arrays become JSON text. */
+export type ScriptArgumentsOf<C, A, Mode extends 'logical' | 'argv' = 'logical'> =
+  true extends ContainsNever<LogicalArgs<C, A>> ? never
+    : Mode extends 'argv' ? Transport<LogicalArgs<C, A>> : LogicalArgs<C, A>;

@@ -1,6 +1,6 @@
 # alfred-ui-types
 
-[Alfred UI Toolkit](https://www.alfredapp.com/help/alfredui/) JSON 协议的独立 TypeScript 类型包，提供声明文件和可选的 `defineUI()` 编译期检查函数，无第三方运行时依赖。当前版本在本仓库中开发，尚未发布到 npm。
+[Alfred UI Toolkit](https://www.alfredapp.com/help/alfredui/) JSON 协议的独立 TypeScript 类型包，提供声明文件、`defineUI()` 配置检查及 `defineActions()` 状态迁移检查，无第三方运行时依赖。当前版本在本仓库中开发，尚未发布到 npm。
 
 ## 安装与使用
 
@@ -143,9 +143,13 @@ console.log(JSON.stringify(response));
 | 变量与调试 | `Variables`、`VariableConfig`、`Pulse`、`Log`、`Debug` |
 | 占位符与数据 | `Input<T>`、各占位符类型、`JSONValue`、`JSONObject`、`OneOrMany<T>` |
 | 组件元信息 | `ComponentSpecMap`、`ComponentKind`、`ComponentConfigFor`、`ComponentUpdateFor`、`ComponentGettersFor`、`ComponentFunctionsFor`、`ComponentTriggersFor` |
-| 可选关联推导 | `TemplateParameterNames`、`TemplateParameters`、`TemplateReference`、`PickerFor`、`ChildConstraints`、`ContextualComponent`、`ContextualAlfredUI` |
+| 可选关联推导 | `TemplateParameterNames`、`TemplateParameters`、`TypedTemplateParameters`、`TemplateReference`、`PickerFor`、`ChildConstraints`、`ContextualComponent`、`ContextualAlfredUI` |
 | 组件引用 | `ComponentRegistry`、`UIRegistry`、`ReferenceRegistry`、`WindowTarget`、`ValueReference`、`FunctionActionFor`、`JSONActionsFor`、`ActionFor`、`CheckedAction`、`ReferencedAlfredUI` |
 | 严格入口 | `defineUI`、`StrictAlfredUI` |
+| 变量与处理阶段 | `VariablesOf`、`VariableValuesOf`、`VariableReference`、`ScriptVariablesOf`、`PossibleScriptVariablesOf`、`ScriptEnvironmentOf`、`ValueOf`、`ResolveInput`、`ActionContext` |
+| 数据关联 | `CellRegistry`、`BindingPaths`、`BindingPatchFor`、`DataRowFor`、`DataReference`、`BasicDataFilterFor`、`DataModifyFor` |
+| 状态迁移 | `UIContract`、`StateOf`、`RegistryOf`、`ApplyJSONActions`、`ApplyAction`、`ApplyActions`、`defineActions`、三个 `*Registry` 迁移投影、`SheetRegistryOf` |
+| 可选诊断 | `UIDiagnostics`、`UIDiagnostic` |
 
 每个导出类型都有用途说明、示例和官方链接。各字段的 JSDoc 包含用途、文档明确的默认值、数值范围、可空语义、getter 标记及条件限制。官方未明确的默认值不自行补充。来源和文档冲突处理见 [REFERENCE.md](./REFERENCE.md)。
 
@@ -176,14 +180,14 @@ const dynamic = {
 
 ## 检查边界
 
-基础类型检查字段结构、基础值类型、枚举、必填属性及已建模的条件关系。可选关联类型进一步检查模板、父布局和已知组件引用；`defineUI()` 自动组合这些检查，并递归检查额外键，最多检查 20 层。本包不执行运行时校验，也不推导变量名的合法集合。
+基础类型检查字段结构、基础值类型、枚举、必填属性及已建模的条件关系。`defineUI()` 组合关联与额外键检查，并检查静态 picker 选择、模板展开后的字段和确定元组中的重复 ID。组件树与表达式最多分析 20 层，路径最多展开 8 层。本包不执行运行时校验；显式变量契约通过 `withContract()` 启用，详见后文。
 
 - 不验证数值范围、整数性、索引存在性、颜色格式、正则表达式或文件存在性。普通 `number` 也无法排除 NaN 和 Infinity；官方说明有范围的整数与浮点属性会由 Alfred 限制到相应范围内。
 - 基础类型不验证占位符解析结果、变量名、模板参数名、函数与目标组件的对应关系。字符串字段中不支持的占位符用法也无法全部检查。
-- 基础类型不检查父布局对子组件的约束要求；所有入口暂不检查全局 ID 唯一性或组件是否实际响应某事件。
+- 基础类型不检查父布局对子组件的约束要求；`defineUI()` 检查确定元组内的 ID 冲突（包含窗口 ID）。普通数组的成员关系不能证明，单元格与 sheet 分开处理。事件元信息不用于禁止文档未确认的触发器。
 - 基础 `ComponentUpdate` 按字段合并可更新值；可选 `JSONActionsFor<Registry>` 按已知目标组件选择更新类型。
 - TypeScript 为结构类型系统；新写的对象字面量通过 `satisfies` 可检查多余字段，但不保证拒绝已有变量或对象展开带来的所有额外键。
-- `defineUI()` 只对仍保留在输入类型中的信息负责，类型断言、`any` 或预先擦除的字段无法补查。静态模板引用按内联模板表检查；外部模板可继续使用 `TemplateReference` 显式声明契约。picker 的初始选项与 selected 关联仍使用独立的 `PickerFor`。
+- `defineUI()` 只对仍保留在输入类型中的信息负责，类型断言、`any` 或预先擦除的字段无法补查。静态模板引用按内联模板表检查；外部模板可使用 `TemplateReference` 或文件契约。`PickerFor` 仍可用于独立组件，完整 UI 入口自动检查静态初始选择。
 
 ## 可选关联推导
 
@@ -217,7 +221,7 @@ const picker = {
 - 参数值接受 `JSONValue`，不把参数名称当作类型声明。无参数模板可省略 `params`，对象字面量不能添加未知参数。需要外部模板时，可将文件路径作为模板契约的键，单独使用 `TemplateReference`。
 - `ContextualComponent<T>` 和 `ContextualAlfredUI<T>` 递归关联模板名与父布局：`border` 的直接子组件要求 `region`，`flex` 要求 `grid`。模板内已有合法约束时，实例可以省略；显式覆盖仍须满足父布局。未知文件和占位符的内容无法验证。
 - `ContextualAlfredUI<T>` 要求提供模板表（不使用模板时可传 `{}`），并在有变量启用 `persist` 时要求 `bundleid`。它不会自动从同一对象的模板字段进行自引用推导。
-- `PickerFor<Items>` 是独立的选项关联类型；分隔符的 `value` 不贡献选择集合。需要先单独检查 picker，再放入 UI。运行时新增或替换选项时可继续使用基础 `Picker`。
+- `PickerFor<Items>` 是独立的选项关联类型；分隔符的 `value` 不贡献选择集合。完整 UI 入口也检查静态初始选择。运行时变更选项通过状态迁移更新，或使用开放的基础 `Picker`。
 - 动态布局保留基础约束，不猜测解析结果。`ContextualAlfredUI` 不展开嵌套模板，也不验证 getter、变量类型或系统版本；组件引用入口可另外解析已知模板实例。
 
 `ComponentSpecMap` 统一提供各静态组件的 `config`、`update`、`getters`、`functions`、`triggers`。读取类型单独维护，例如 picker 的 `selected` 是对象，passwordfield 的 `text` 仅提供 getter。更新投影沿用现有包的建模边界，并非实测的完整 setter 支持矩阵。事件元信息仅收录组件页明确列出的事件；`unknown` 表示未确认，不表示组件没有事件。它目前不用于禁止事件或生命周期触发器。
@@ -268,6 +272,142 @@ const response = {
 - 动态或外部组件可显式补充契约，例如 `ReferencedAlfredUI<typeof ui, { externalTitle: Label }>`；`UIRegistry` 和 `ComponentRegistry` 也提供 Additional 参数。契约可覆盖同 ID 的未知文件组件，不验证文件内容或目标在某个时间点是否真的存在。
 - 动态函数 src / args 以及整个 JSON 命令或 ids 表保留占位符入口；静态 ids 映射中的键必须已知，尚不支持根据运行时占位符计算映射键。已拓宽为 string 的 getter 文本无法检查。组件树、模板展开和动作递归最多处理 20 层，超出部分不继续检查。
 - 引用检查是静态快照：不模拟 remove / insert / replace 的执行顺序，不检查重复 ID，也不根据替换操作自动更新 Registry。运行时新增 ID、替换后的种类和窗口目标可用额外契约显式声明（窗口用 `WindowTarget`），其真实性由调用方保证。
+
+## 变量契约与值推导
+
+默认 `defineUI()` 保留开放变量及原来的 getter 名称检查边界。使用 `withContract()` 显式开启变量类型、处理阶段、DataView 行契约和事件内 JSON 状态迁移检查。契约不附加到返回对象，需要在构造 State 时继续传入同一类型：
+
+```ts
+import { defineUI, defineActions } from 'alfred-ui-types';
+import type {
+  StateOf, VariablesOf, ScriptVariablesOf, ValueOf, ApplyJSONActions,
+} from 'alfred-ui-types';
+
+type Contract = {
+  variables: { enabled: boolean; mode: 'all' | 'favourites' };
+};
+
+const ui = defineUI.withContract<Contract>()({
+  variables: { enabled: false, mode: 'all' },
+  variablesconfig: { mode: { scriptenv: true } },
+  window: { root: { id: 'content', components: [
+    { type: 'checkbox', id: 'remember', checked: '{var:enabled}' },
+    { type: 'label', id: 'status', text: 'Waiting' },
+    { id: 'group', components: [{ type: 'label', id: 'child' }] },
+  ] } },
+});
+
+type S0 = StateOf<typeof ui, Contract>;
+type Names = VariablesOf<typeof ui, Contract>; // 'enabled' | 'mode'
+type EnvironmentNames = ScriptVariablesOf<typeof ui>; // 'mode'
+type Checked = ValueOf<S0, '{value:remember.checked}'>; // boolean
+```
+
+`VariableValuesOf` 让显式契约优先于初始值；无契约时拓宽初始字面量，不能从默认字符串猜测布尔值或业务枚举。名称声明不证明变量已经被事件赋值。启动参数、持久化和外部输入的真实性由使用方验证。
+
+`ScriptVariablesOf` 只包含确定设置 `scriptenv: true` 的 UI 变量；`PossibleScriptVariablesOf` 还包含布尔设置中可能导出的名称。`ScriptEnvironmentOf` 的值为可缺失的字符串，不能直接当作逻辑布尔值或 JSON 对象。
+
+`ResolveInput<State, Value, Stage>` 支持 `initial`、`event`、`json`、`filter`、`cell`、`pulse`、`finish`、`template`。完整占位符保留逻辑类型，复合文本得到字符串；无效路径或阶段得到 `never`，缺少文件/常量契约时得到 `unknown`。已提供的文件/常量表会检查名称；`file` 的内容继续处理，`fileraw` 和变量返回的内容不再次处理。`ActionContext<State, Self, Row>` 可为查询补充 self 和数据行。
+
+`withContract()` 会拒绝 `{var:mode}` 填入 `checked`，也会拒绝 Pulse 参数中的 getter、复合变量文本。`references`、`rows`、`files`、`constants`、`scripts` 和 `finish` 可按需要补充契约。这里只声明静态承诺，不读取文件或解析输入。
+
+## 模板与 DataView 的值契约
+
+`TemplateParameters<T>` 保留原来的名称投影；`TypedTemplateParameters<T, Templates>` 根据完整替换位置推导值类型。同名参数的约束取交集，冲突时得到 `never`；复合文本接受 JSON 值。提供模板表时可以推导参数转发，最多分析 20 层。`defineUI()` 另会检查已实例化模板的实际展开结果，拒绝循环实例和错误的替换值。
+
+```ts
+import type {
+  TypedTemplateParameters, DataRowFor, BindingPatchFor, DataReference,
+} from 'alfred-ui-types';
+
+type ToggleParams = TypedTemplateParameters<{
+  type: 'checkbox'; checked: '{param:on}';
+}>; // { on: boolean }
+
+const cell = { root: { components: [
+  { type: 'label', id: 'title' },
+  { type: 'checkbox', id: 'done' },
+] } } as const;
+
+type Row = DataRowFor<typeof cell.root, { uid: string; category: string }>;
+const row = {
+  uid: 'task-1', category: 'work',
+  'title.text': 'Review changes', 'done.checked': false,
+} satisfies Row;
+const selected = { 'title.colour': 'labelColor' } satisfies BindingPatchFor<typeof cell.root>;
+const reference: DataReference<Row> = '{data:category}';
+```
+
+绑定字段可省略；业务契约的必填字段保持必填，`uid` 不会被无条件强制要求。`BindingPaths` 使用更新投影而非 getter，并支持 `title.constraints.size.width` 等路径；该投影仍受原生 setter 证据范围限制。
+
+`UIContract.rows` 按 DataView ID 声明业务行字段。严格契约入口检查初始数据、filter、增量插入/替换、cell.init / selected 和单元格事件；`BasicDataFilterFor<Row>`、`DataModifyFor<Row>` 也可独立使用。单元格 ID 不进入窗口 Registry。selected 数据保留 `null`，不凭初始数据或 allowempty 推断选择永远存在。UID 集合保持开放，不把初始 UID 当作永久枚举。
+
+## 组件树状态迁移
+
+`StateOf` 保留完整主组件树，`RegistryOf` 从当前树派生；没有额外运行时状态对象。沿用前面的 `S0`：
+
+```ts
+const addEditor = defineActions<S0>()({
+  update: { ids: { editor: { text: 'Ready' } } },
+  insert: { ids: { content: [{ type: 'textarea', id: 'editor', text: '' }] } },
+});
+type S1 = ApplyJSONActions<S0, typeof addEditor>;
+
+const replaceStatus = defineActions<S1>()({
+  replace: { ids: { status: { type: 'textarea', text: 'Details' } } },
+  functions: { ids: { status: 'caretend' } },
+});
+type S2 = ApplyJSONActions<S1, typeof replaceStatus>;
+
+const removeGroup = defineActions<S2>()({ remove: { ids: 'group' } });
+type S3 = ApplyJSONActions<S2, typeof removeGroup>;
+// 此后更新 child 会报错：它已随 group 移除。
+
+const done = defineActions<S3>()({ finish: { args: ['ok'] } });
+type Finished = ApplyJSONActions<S3, typeof done>;
+// Finished.phase 为 'finished'，不能继续提交 UI 命令。
+```
+
+JSON 命令按 Alfred 固定顺序检查，与对象键顺序无关。getter 应先捕获到外层动作变量或 JSONActions.variables，再通过 `{var:...}` 用于命令。`finish` 使用专门的动态参数阶段。
+
+- insert 保留父子关系并检查目标布局；替换使用父布局，处理显式新 ID 和默认 retainids；删除连同后代一起移除。
+- update 按组件能力检查，后续操作能看到布局、组件树及 picker 选项的变化；不把所有对象更新宣称为原生深合并。DataView 增量更新保留可能数据行的保守联合。
+- 同一映射同时操作父节点和后代会被拒绝，避免猜测未规定的映射内部顺序。不同命令之间仍遵循官方阶段顺序。
+- `closedPickers: true` 可收窄选择值；启用后必须让所有选项修改经过状态迁移。未启用时 getter 保留协议中的 string。
+- sheet 在独立表中记录，`SheetRegistryOf` 查询其局部 Registry；关闭未知 sheet 会报错。它的 ID 不自动成为主树目标。
+- `InsertRegistry<State, Command>`、`RemoveRegistry<State, ID>`、`ReplaceRegistry<State, ID, Component, Retain>` 是迁移后的 Registry 投影，输入需要完整 State。
+
+`defineActions()` 只返回原对象，不重排键、不冻结、不执行命令。纯类型 `ApplyJSONActions` 对非法迁移返回 `never`；helper 将错误定位到字段。现有 `JSONActionsFor<Registry>` 继续提供快照检查。
+
+## 脚本、未知状态与可选诊断
+
+`ApplyAction` 处理单个事件动作；`ApplyActions` 折叠确定的同步元组。`UIContract.scripts` 按脚本路径声明逻辑 `args`、可选传输后 `argv` 和 `result`，同步结果才参与迁移。`ScriptArgumentsOf<State, Action, 'logical' | 'argv'>` 区分逻辑 JSON 与传输字符串，并处理 flattenarrayargs。`files` 中已声明的 JSON 动作也可参与推导。
+
+```ts
+type ScriptContract = {
+  scripts: {
+    'load.js': {
+      args: readonly ['load', string];
+      result: { update: { ids: { status: { text: string } } } };
+    };
+  };
+};
+```
+
+业务上的 loading / ready / failed 由 Workflow 自行声明，并映射到相应 State；`finish` 契约可约束下游需要的 args 和 variables。聊天示例的反馈函数已通过 `defineActions<StateOf<typeof ui>>()` 检查实际 UI 目标。
+
+不确定性不会被静默解释成无操作：
+
+- `State.uncertainty` 记录外部组件、动态 ID、数组成员关系和深度边界。
+- `RegistryOf` 只保留所有静态分支都保证存在的 ID；普通数组可能为空，其中的成员不成为确定目标。需要更强保证时提供显式 references 契约。原有 UIRegistry 的快照推导行为保持兼容。
+- 动态树操作或仅有引用契约的外部目标操作会放弃受影响的树承诺，避免继续保留已删除目标。
+- 未声明的脚本输出、异步动作、宽泛/可选命令和延后执行的对话框回调，会使生命周期变为 unknown。窗口 close 也不推断后续工作流完成语义。
+- 对话框选中文件的结果按 multiselect 检查；取消时原值可能保留，回调不被当作必然已执行。
+- 无效联合分支不会被删除后只保留成功分支。未来 UI 操作需要 active 状态；类型系统不证明运行时已执行成功，也不让旧句柄自动失效。
+
+`UIDiagnostics<UI, Contract>` 提供可选诊断联合，包括确定的重复 ID、分析不完整信息、borderless 窗口工具栏、未启用的圆角，以及部分字面量数值提示。警告不等同于原生解析错误；普通 number、不明确的平台限制和完整数值范围仍不验证。
+
+独立运行时校验器、文件系统扫描、网络响应解析和异步状态版本机制不包含在本包中；它们可由构建或运行模块实现，不改变这些 helper 的运行时行为。
 
 ## 开发验证
 

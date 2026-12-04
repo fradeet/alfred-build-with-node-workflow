@@ -14,6 +14,8 @@ pnpm --filter example-brain-outsourcing test
 
 构建先执行严格类型检查，再生成 UI JSON，并用 esbuild 将 Commander CLI 及依赖打包为可执行的 `cli.mjs`。测试通过本地 HTTP 模拟接口验证，不需要真实账户；运行测试的环境需要允许监听 `127.0.0.1`。
 
+`feedback.ts` 使用 `defineActions<StateOf<typeof ui>>()`，从实际界面定义检查反馈目标和组件更新属性；helper 原样返回命令对象。异步流的运行时状态仍由现有会话管理逻辑负责。
+
 ```text
 original/                        # 保留的原始示例，构建不依赖此目录
 src/
