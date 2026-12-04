@@ -11,10 +11,16 @@
     },
     "./script-filter": {
       "types": "./script-filter.d.ts"
+    },
+    "./environment": {
+      "types": "./environment.d.ts"
+    },
+    "./node-env": {
+      "types": "./node-env.d.ts"
     }
   },
   "files": ["*.d.ts"],
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json && tsc -p test/node-default && tsc -p test/node-env"
   }
 }

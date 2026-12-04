@@ -24,6 +24,44 @@ console.log(JSON.stringify(result));
 `preselect` 仅用于 Grid View，`rerun` 仅用于 Script Filter。
 时间范围与整数约束通过注释说明，类型包不进行运行时校验。
 
+预置环境变量类型可从根入口或 `alfred-types/environment` 导入：
+
+```ts
+import type { AlfredEnvironment } from 'alfred-types/environment';
+
+const environment = {
+  alfred_workflow_cache: '/tmp/example/cache',
+  alfred_debug: '1',
+  alfred_theme_subtext: '0',
+} satisfies AlfredEnvironment;
+```
+
+`AlfredEnvironment` 覆盖 [Alfred 官方文档](https://www.alfredapp.com/help/workflows/prepopulated-environment-variables/)
+中的 18 个预置变量。字段全部可选，并允许显式赋值 `undefined`，适用于终端运行和测试。
+值保持字符串，包括构建号和窗口宽度；`alfred_theme_subtext` 为 `'0' | '1' | '2' | '3'`，
+`alfred_debug` 仅在调试面板打开时为 `'1'`，否则不设置。
+`alfred_workflow_data` 和 `alfred_workflow_cache` 仅在配置 Bundle ID 后提供，目录需要自行创建；
+`alfred_workflow_keyword` 仅 Script Filter 提供。
+工作流自定义变量由消费方扩展，Script Filter 输出中的 `ScriptFilterVariables` 仍为任意字符串映射。
+
+需要 `process.env` 补全时，在被项目 tsconfig 包含的 `env.d.ts` 中显式启用：
+
+```ts
+import type {} from 'alfred-types/node-env';
+```
+
+Node.js 项目需自行配置 `@types/node`。启用后可直接读取预置变量：
+
+```ts
+const cacheDir = process.env.alfred_workflow_cache; // string | undefined
+const debug = process.env.alfred_debug === '1';
+```
+
+该入口通过声明合并扩展 `NodeJS.ProcessEnv`，仅导入普通类型不会启用全局扩展。
+全局适配层的 `alfred_debug` 保留 `string | undefined`，兼容终端和测试中的 `'0'` 等值；
+其他字段沿用 `AlfredEnvironment` 的类型。类型声明不校验实际环境变量，使用前仍需检查必要配置。
+这是纯类型包，请使用上述 `import type`，不要在运行时代码中进行副作用导入。
+
 运行类型检查：
 
 ```sh
