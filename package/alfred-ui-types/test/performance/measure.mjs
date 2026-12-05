@@ -1,10 +1,11 @@
 // Usage: node test/performance/measure.mjs /path/to/baseline-package
-import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { depthFixture, depths } from '../fixtures/schema-depth.mjs';
 
 const require = createRequire(import.meta.url);
 const compilerPackage = require.resolve('typescript/package.json');
@@ -15,17 +16,29 @@ const { compilerOptions } = JSON.parse(readFileSync(join(baseline, 'tsconfig.jso
 const legacyFiles = ['config.ts', 'actions.ts', 'inference.ts', 'references.ts', 'strict.ts', 'import.mts', 'import.cts'];
 const work = mkdtempSync(join(tmpdir(), 'alfred-ui-perf-'));
 
-function measure(config) {
+function measure(config, { recordDepthErrors = false } = {}) {
   const keyNames = ['Files', 'Types', 'Instantiations', 'Memory used', 'Check time', 'Total time'];
+  const errors = new Set();
   const diagnostics = Array.from({ length: 3 }, () => {
-    const output = execFileSync(process.execPath, [compiler, '-p', config, '--extendedDiagnostics'], { encoding: 'utf8' });
+    const { status, stdout: output, stderr, error } = spawnSync(
+      process.execPath, [compiler, '-p', config, '--extendedDiagnostics', '--pretty', 'false'], { encoding: 'utf8' },
+    );
+    if (error) throw error;
+    if (status !== 0) {
+      const codes = [...output.matchAll(/: error (TS\d+):/g)].map(match => match[1]);
+      if (!recordDepthErrors || !codes.includes('TS2321') || codes.some(code => !['TS2321', 'TS2322'].includes(code))) {
+        throw new Error(output + stderr);
+      }
+      for (const code of codes) errors.add(code);
+    }
     return Object.fromEntries(keyNames.map(key => [
       key, Number(output.match(new RegExp(`^${key}: +([0-9.]+)`, 'm'))[1]),
     ]));
   });
-  return Object.fromEntries(keyNames.map(key => [
+  const medians = Object.fromEntries(keyNames.map(key => [
     key, diagnostics.map(sample => sample[key]).sort((a, b) => a - b)[1],
   ]));
+  return errors.size ? { ...medians, errors: [...errors].sort() } : medians;
 }
 
 function configuration(dir, name, files) {
@@ -59,7 +72,9 @@ try {
     legacyCurrent: measure(configuration(copies.current, 'legacy', files)),
     fullCurrent: measure(join(copies.current, 'tsconfig.json')),
     consumers: {},
+    depth: {},
   };
+  const baselineHasSchema = existsSync(join(copies.baseline, 'schema/index.d.ts'));
 
   for (const count of [10, 100, 500, 1000]) {
     const sample = fixture(count);
@@ -69,11 +84,24 @@ try {
       ['schema', copies.current, './schema/index.js', 'AlfredUI'],
       ['schemaLocalRules', copies.current, './schema/index.js', 'SchemaAlfredUI'],
     ];
+    if (baselineHasSchema) {
+      variants.push(['baselineSchemaLocalRules', copies.baseline, './schema/index.js', 'SchemaAlfredUI']);
+    }
     results.consumers[count] = {};
     for (const [variant, dir, entry, type] of variants) {
       writeFileSync(join(dir, 'performance-fixture.ts'), `import type { ${type} as UI } from '${entry}';\n${sample}`);
       const config = configuration(dir, 'performance', ['performance-fixture.ts']);
       results.consumers[count][variant] = measure(config);
+    }
+  }
+  for (const depth of depths) {
+    const sample = depthFixture(depth, { entry: './schema/index.js' });
+    results.depth[depth] = {};
+    for (const [variant, dir] of Object.entries(copies)) {
+      if (variant === 'baseline' && !baselineHasSchema) continue;
+      writeFileSync(join(dir, 'depth-fixture.ts'), sample);
+      const config = configuration(dir, 'depth', ['depth-fixture.ts']);
+      results.depth[depth][variant] = measure(config, { recordDepthErrors: variant === 'baseline' });
     }
   }
   console.log(JSON.stringify(results, null, 2));

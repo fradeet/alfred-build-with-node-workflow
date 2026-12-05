@@ -19,9 +19,29 @@ const flex = {
   layout: 'flex', components: [{ constraints: { grid: { row: 1, col: 0 } } }],
 } as const satisfies ViewFor<'flex'>;
 
+const borderOverrides = {
+  layout: 'border',
+  components: [
+    { type: 'template', src: 'heading', constraints: { region: 'top' } },
+    { type: 'template', src: 'heading', constraints: '{var:headingConstraints}' },
+    { type: 'file', src: 'body.json', constraints: { region: 'centre' } },
+    { type: '{var:kind}', constraints: '{param:constraints}' },
+  ],
+} as const satisfies ViewFor<'border'>;
+
+const flexOverrides = {
+  layout: 'flex',
+  components: [
+    { type: 'template', src: 'heading' },
+    { type: 'template', src: 'heading', constraints: { grid: {} } },
+    { type: 'file', src: 'body.json', constraints: '{file:constraints.json}' },
+    { type: '{var:kind}', constraints: { grid: { row: 1 } } },
+  ],
+} as const satisfies SchemaComponent;
+
 const nested = {
   components: [
-    border, flex, { layout: 'inline', direction: 'vertical' },
+    border, flex, borderOverrides, flexOverrides, { layout: 'inline', direction: 'vertical' },
     { layout: '{var:layout}', components: [{ type: 'button' }] },
     { layout: 'border', components: '{file:children.json}' },
     { layout: 'border', components: [{ layout: '{param:layout}', constraints: { region: 'centre' } }] },
@@ -49,6 +69,16 @@ const missingRegion: ViewFor<'border'> = { layout: 'border', components: [{ type
 const wrongRegion: ViewFor<'border'> = { layout: 'border', components: [{ constraints: { grid: {} } }] };
 // @ts-expect-error flex requires grid even when there are other constraints.
 const missingGrid: ViewFor<'flex'> = { layout: 'flex', components: [{ constraints: { region: 'top' } }] };
+// @ts-expect-error an explicit template override must supply region, even when the template could supply one.
+const templateWithoutRegion: ViewFor<'border'> = { layout: 'border', components: [{ type: 'template', src: 'heading', constraints: { position: 'centre' } }] };
+// @ts-expect-error an explicit template override under flex must supply grid.
+const templateWithoutGrid: SchemaComponent = { layout: 'flex', components: [{ type: 'template', src: 'heading', constraints: { region: 'top' } }] };
+// @ts-expect-error a resolved template's constraints cannot make up for an incomplete explicit override.
+const invalidOverride: SchemaAlfredUI = { window: { root: { layout: 'border', components: [{ type: 'template', src: 't', constraints: {} }] } }, templates: { t: { type: 'label', constraints: { region: 'top' } } } };
+// @ts-expect-error constraints explicitly written next to a file reference must supply region.
+const fileWithoutRegion: ViewFor<'border'> = { layout: 'border', components: [{ type: 'file', src: 'body.json', constraints: {} }] };
+// @ts-expect-error a dynamic kind does not make an explicitly provided constraints object dynamic.
+const dynamicWithoutGrid: ViewFor<'flex'> = { layout: 'flex', components: [{ type: '{var:kind}', constraints: { region: 'centre' } }] };
 // @ts-expect-error the inner border must be checked even with a default stack parent.
 const invalidNested: SchemaComponent = { components: [{ layout: 'border', components: [{ type: 'label' }] }] };
 // @ts-expect-error the root applies the view check.
@@ -86,6 +116,7 @@ const dynamicItems = [{ value: 'item-{var:id}' }] as const;
 const templateSelection = { type: 'picker', items: dynamicItems, selected: 'item-42' } satisfies PickerFor<typeof dynamicItems>;
 
 void [persisted, basicRoot, widenWithBundle, missingRegion, wrongRegion, missingGrid, invalidNested,
+  templateWithoutRegion, templateWithoutGrid, invalidOverride, fileWithoutRegion, dynamicWithoutGrid,
   invalidRoot, invalidDefinition, missingBundle, unknownPersist, undefinedBundle, ignoredLayout, childUnion,
   legacyUI, compatibility, picker, dynamicSelection, separator, missingValue, openSelection,
   placeholderItems, placeholderItem, templateSelection];

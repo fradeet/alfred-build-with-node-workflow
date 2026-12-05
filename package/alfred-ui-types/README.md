@@ -49,7 +49,7 @@ const filterPanel = {
 ```
 
 - `ComponentSpecMap` 统一查询配置、更新、Getter、函数与已确认事件。Getter 可读值与写入值分别定义，例如 `PasswordField.text` 只能读取，`Picker.selected` 写入值为字符串，读取值为包含 `text` 和 `value` 的对象。
-- `SchemaAlfredUI` 检查 `persist: true` 是否有 `bundleid`，并用 `SchemaComponent` 检查窗口和模板的内联布局树。`ViewFor<'border'>` 要求已知原生子组件提供 `constraints.region`，`ViewFor<'flex'>` 则要求 `constraints.grid`。原有 `View`、`Component`、`AlfredUI` 保留基础协议形状，可用于已经独立完成校验的值。
+- `SchemaAlfredUI` 检查 `persist: true` 是否有 `bundleid`，并用 `SchemaComponent` 检查窗口和模板的内联布局树。`ViewFor<'border'>` 要求 `constraints.region`，`ViewFor<'flex'>` 要求 `constraints.grid`，这也适用于外部引用或动态组件上显式提供的约束对象。布局检查覆盖前 16 条父子边，更深处使用基础协议。可以用 `ViewFor` 分段检查深层 UI。
 - `PickerFor<Items>` 校验已知字面量选项。分隔符和缺少 `value` 的选项不贡献可选值，动态值及拓宽的选项数组仍可使用字符串。
 
 ## 静态检查边界

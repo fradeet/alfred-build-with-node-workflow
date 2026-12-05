@@ -5,6 +5,7 @@ import { cpSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { depthFixture, depths, invalidDepthFixture } from '../fixtures/schema-depth.mjs';
 
 const tests = fileURLToPath(new URL('..', import.meta.url));
 const [archive, ...compilers] = process.argv.slice(2).map(value => resolve(value));
@@ -35,6 +36,13 @@ const schemaFixtures = ['local', 'official', 'protocol', 'query', 'enums'];
 for (const name of schemaFixtures) {
   cpSync(join(tests, `schema/${name}.ts`), join(directory, `${name}.ts`));
 }
+for (const depth of depths) {
+  const name = `depth-${depth}`;
+  writeFileSync(join(directory, name + '.ts'), depthFixture(depth));
+  schemaFixtures.push(name);
+}
+writeFileSync(join(directory, 'invalid-depth.ts'), invalidDepthFixture());
+schemaFixtures.push('invalid-depth');
 cpSync(join(tests, 'runtime.test.mjs'), join(directory, 'runtime.test.mjs'));
 const examples = [];
 for (const document of ['README', 'REFERENCE']) {

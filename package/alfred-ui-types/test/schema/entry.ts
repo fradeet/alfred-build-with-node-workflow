@@ -1,6 +1,6 @@
-import type { AlfredUI, ChildConstraints, PickerFor } from 'alfred-ui-types/schema';
+import type { AlfredUI, ChildConstraints, Input, PickerFor, PickerItem } from 'alfred-ui-types/schema';
 import type { ContextualAlfredUI, StrictAlfredUI, UIRegistry } from 'alfred-ui-types/context';
-import type { AlfredUI as LegacyUI } from 'alfred-ui-types';
+import type { AlfredUI as LegacyUI, PickerFor as LegacyPickerFor } from 'alfred-ui-types';
 
 // @ts-expect-error Context 的严格入口不从 Schema 导出。
 import type { StrictAlfredUI as SchemaStrict } from 'alfred-ui-types/schema';
@@ -32,3 +32,15 @@ export type CompatibilityAliases = [
   ConstraintProperty<'border'>, ItemValue<{ value: 'all' }>, Spec<{}, {}>,
   StringParams<'{param:title}'>, UnionKeys<{ first: 1 } | { second: 2 }>,
 ];
+
+export function rootPicker<Items extends readonly PickerItem[]>(
+  items: Items, selected: Input<ItemValue<Items[number]>>,
+): LegacyPickerFor<Items> {
+  return { type: 'picker', items, selected };
+}
+
+export function schemaPicker<Items extends readonly PickerItem[]>(
+  items: Items, selected: Input<ItemValue<Items[number]>>,
+): PickerFor<Items> {
+  return { type: 'picker', items, selected };
+}

@@ -1,5 +1,5 @@
 import type { AlfredUI, VariableConfig, Window } from './config.js';
-import type { Component, DynamicComponent, FileComponent, Picker, PickerItem, TemplateComponent, ViewBase } from './components.js';
+import type { Component, DynamicComponent, FileComponent, Picker, PickerItem, TemplateComponent, View, ViewBase } from './components.js';
 import type { Constraints, DynamicLayout, Layout, LayoutProperties } from './layouts.js';
 import type { Input, PreprocessingPlaceholder, PreprocessingText } from './values.js';
 
@@ -19,24 +19,34 @@ export type ConstraintProperty<L extends Layout> = L extends 'border' | 'flex'
 export type WithConstraints<C, L extends Layout> = C extends unknown
   ? Omit<C, 'constraints'> & ConstraintProperty<L> : never;
 
-/** 视图的本地布局检查。省略泛型时可选择任一静态布局，包含缺省 stack。 */
-export type ViewFor<L extends Layout = Layout> = {
+type StaticView<L extends Layout, Depth extends readonly unknown[]> = {
   [Parent in L]: Omit<ViewBase, 'components'> & Extract<LayoutProperties, { layout?: Parent }> & {
-    components?: Input<readonly Input<LayoutChild<Parent>>[]>;
+    components?: Input<readonly Input<LayoutChild<Parent, [...Depth, 0]>>[]>;
   }
 }[L];
 
-type DynamicView = Omit<ViewBase, 'components'> & DynamicLayout & {
-  components?: Input<readonly Input<SchemaComponent>[]>;
+/** 视图的本地布局检查。省略泛型时可选择任一静态布局，包含缺省 stack。 */
+export type ViewFor<L extends Layout = Layout> = StaticView<L, []>;
+
+type DynamicView<Depth extends readonly unknown[]> = Omit<ViewBase, 'components'> & DynamicLayout & {
+  components?: Input<readonly Input<ComponentAt<[...Depth, 0]>>[]>;
 };
+// 检查根下前 16 条父子路径。在边界上保留完整 View 协议，停止展开布局关联。
+type ViewAt<Depth extends readonly unknown[]> = Depth['length'] extends 16
+  ? View : StaticView<Layout, Depth> | DynamicView<Depth>;
 type NativeControl = Exclude<Component, { type?: 'view' } | FileComponent | TemplateComponent | DynamicComponent>;
 type UnresolvedComponent = FileComponent | TemplateComponent | DynamicComponent;
-type LayoutChild<L extends Layout> = L extends 'border' | 'flex'
-  ? ((NativeControl | ViewFor | DynamicView) & ConstraintProperty<L>) | UnresolvedComponent
-  : SchemaComponent;
+/** 未展开的子组件可能自带 constraints；显式覆盖仍须匹配父布局。 */
+type UnresolvedChild<L extends Layout> = UnresolvedComponent & {
+  constraints?: Input<ChildConstraints<L>>;
+};
+type LayoutChild<L extends Layout, Depth extends readonly unknown[]> = L extends 'border' | 'flex'
+  ? ((NativeControl | ViewAt<Depth>) & ConstraintProperty<L>) | UnresolvedChild<L>
+  : ComponentAt<Depth>;
+type ComponentAt<Depth extends readonly unknown[]> = NativeControl | ViewAt<Depth> | UnresolvedComponent;
 
-/** 递归检查内联 view 的直接子组件；保留动态种类、文件和模板。 */
-export type SchemaComponent = NativeControl | ViewFor | DynamicView | UnresolvedComponent;
+/** 检查内联 view 根下前 16 层的布局关联；更深处继续按基础协议检查。 */
+export type SchemaComponent = ComponentAt<[]>;
 
 /** 旧根导出的静态选项值查询。 */
 export type ItemValue<I> = I extends { type: 'separator' } ? never
@@ -59,7 +69,8 @@ type SelectionFor<Items extends PickerItems> =
  */
 export type PickerFor<Items extends PickerItems> = Omit<Picker, 'items' | 'selected'> & {
   items: Items;
-  selected?: Input<SelectionFor<Items>>;
+  /** 单列旧选择类型，使未具体化的 Items 也能用于原有泛型工厂。 */
+  selected?: Input<ItemValue<Items[number]>> | Input<SelectionFor<Items>>;
 };
 
 export type Persistence = {

@@ -14,17 +14,17 @@
 | 5 | 执行独立编译、完整类型检查、IDE、外部打包消费和三次中位数性能测试。 |
 | 6 | 更新 README、REFERENCE、覆盖矩阵、已知限制和迁移指南。 |
 
-## G1–G9
+## G1–G9（审查修复后重验）
 
 | 门槛 | 状态 | 证据 |
 | --- | --- | --- |
 | G1 架构独立 | Pass | 以 `schema/index.d.ts` 为唯一根，编译器实际解析的非标准库路径全部位于 Schema 或允许的纯声明目录。逐文件遍历 AST 检查普通导入、重导出、内联类型导入、triple-slash 及声明形状。Schema/Context 无值导出。 |
 | G2 API 完整 | Pass | [覆盖矩阵](./api-coverage.md) 登记 368 个官方属性/函数锚点与无锚点协议条目。71 行含 63 行实现并测试、5 行已知限制、3 行需原生确认、0 行 Missing。官方 JSON 探针识别 90 个片段，7 个文档冲突修正后均可编译。 |
-| G3 局部正确 | Pass | `test/schema/{local,query,protocol,enums}.ts` 验证布局、变量和 Picker，以及 Getter、函数和事件查询；文件、模板与动态输入有边界用例。 |
+| G3 局部正确 | Pass | `test/schema/{local,query,protocol,enums}.ts` 验证布局、变量和 Picker，以及 Getter、函数和事件查询。显式模板、文件及动态组件约束有正负向覆盖，根与 Schema 的 Picker 工厂保留旧泛型赋值。 |
 | G4 可组合 | Pass | `test/schema/composition.ts` 独立检查响应、Action、Event、Button、Layout、Variables、Component 和 UI。输出可序列化，含一个外部 ID。 |
-| G5 类型测试 | Pass | 仓库编译器的 Schema 正负例、官方样例、Context 原回归、字段诊断与 helper 通过。四个 workspace 消费者均通过。 |
+| G5 类型测试 | Pass | 仓库编译器的 Schema 正负例、官方样例、Context 原回归、字段诊断与 helper 通过。5 到 50 层的深度用例和第 16 条边的不合法布局诊断均通过。四个 workspace 消费者均通过。 |
 | G6 开发体验 | Pass | TypeScript 7.0.2 的原生 API 验证十处完成项、属性文档/类型及字段错误位置；打包后的 5 个 README/REFERENCE TypeScript 示例随入口消费检查。 |
-| G7 性能 | Pass | 同样的旧测试根、同样的消费 fixture、三次中位数。见性能表。仓库编译器无 TS2589 / TS2590。 |
+| G7 性能 | Pass | 同样的旧测试根、同样的消费 fixture、三次中位数。见性能表。20 与 30 层内联样例的 TS2321 已消除；50 层分段样例通过。 |
 | G8 交付包 | Pass | 实际 tarball 在 workspace 外离线安装。TypeScript 5.9.3 和 7.0.2 的根、Schema 与 Context 类型入口通过，根 ESM/CJS 运行时通过。新增运行时依赖为零。 |
 | G9 文档 | Pass | README、REFERENCE、覆盖矩阵、已知限制与迁移说明公开。版本与兼容性决定均有证据。 |
 
@@ -33,7 +33,7 @@
 | 命令 | 结果 |
 | --- | --- |
 | `pnpm --filter alfred-ui-types typecheck` | 退出 0 |
-| `pnpm --filter alfred-ui-types test` | 退出 0，Node 测试 5/5 |
+| `pnpm --filter alfred-ui-types test` | 退出 0，Node 测试 6/6 |
 | `pnpm --filter example-soundboard --filter example-sf-browsers --filter example-brain-outsourcing --filter example-try-alfred-ui typecheck` | 退出 0，4 个项目通过 |
 | `pnpm --filter alfred-ui-types pack --pack-destination <tmp>` | 退出 0 |
 | `node test/consumer/verify.mjs <tarball> <tsc-5.9.3> <tsc-7.0.2>` | 退出 0，每个编译器的 NodeNext Schema/混合入口和 Bundler Schema/混合入口均通过，运行时测试 2/2 |
@@ -44,7 +44,7 @@
 
 旧版 TypeScript 5.0.4 的失败及其影响已纳入 [回归基线](./schema-audit.md) 与 [兼容性记录](./known-limitations.md#兼容性决定)。
 
-## 性能
+## 原 Level 1 性能基线
 
 `tsc --extendedDiagnostics`，每个配置运行 3 次取中位数。消费的同一份只读 fixture 使用十个组件一组的嵌套 view、事件及 Action，基线版本只存在根入口。全包对比复用同一份基线测试源码和根集；含新增测试的全包单列。
 
@@ -72,6 +72,38 @@
 
 根入口同负载的检查时间约为 −4% 到 +11%，实例化次数增加约 4%。完整旧测试的检查时间基本相同，实例化减少约 5%。纯 Schema 比原根入口少约 70% 的实例化。在 1000 个叶组件时，启用递归布局与持久化增加了相对基础 Schema 的检查时间（0.245s 对 0.169s），实例化增加约 5%。增强类型仍在原根同负载时间的 20% 内。两种 Schema 入口均未出现 TS2589 或 TS2590。
 
+## 三项审查回归
+
+审查前基线为目标分支 `update-alfred-ui-type-20261204-3` 的 `94bbadd7550cee9b9c4a42f95f931b0dafcaee5f`。以锁定的 TypeScript 7.0.2 复现，修复后用 5.9.3 和 7.0.2 重验。
+
+| 用例 | 修复前 | 修复后 |
+| --- | --- | --- |
+| 根与 Schema 的 Picker 泛型工厂 | 两个入口均报 TS2322 | 旧选择类型可赋值，静态选项和动态占位符边界通过 |
+| 模板约束覆盖 | ViewFor、SchemaComponent 和 SchemaAlfredUI 接受缺少 region/grid 的显式对象。文件与动态组件相同 | 五处非法覆盖均被拒绝；省略约束、合法对象、完整对象占位符通过 |
+| 嵌套视图比较 | 20 层默认 view/Stack、Border 和混合内联正例报 TS2321 | 5、10、15、20、30 层内联及 50 层分段树通过。第 16 条父子边的非法布局得到具体类型错误 |
+
+单表达式的 50 层 `as const` 另行用基础 `AlfredUI` 实测，7.0.2 也会触发 TS2321。分段类型标注让每次比较只处理一段树。检查边界和 Alfred 原生行为的不确定项见 [已知限制](./known-limitations.md)。
+
+### 审查前后性能
+
+两份源码使用相同的 TypeScript 7.0.2 和编译选项，运行 `node test/performance/measure.mjs <review-baseline-package>` 退出 0。每组用 `--extendedDiagnostics` 重复三次取中位数。深度样例各含 Stack、Border 和混合树；50 层样例按每 10 层分段。失败基线的耗时仅用于说明测量结果。
+
+| 负载 | 结果 | Check（s） | Total（s） | Instantiations | 内存（K） |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 固定旧测试 | 两者通过 | 0.48 → 0.484 | 0.504 → 0.51 | 1392933 → 1393125 | 189675 → 189851 |
+| 10 个叶组件 | 两者通过 | 0.133 → 0.136 | 0.157 → 0.159 | 64696 → 65303 | 70725 → 71091 |
+| 100 个叶组件 | 两者通过 | 0.138 → 0.136 | 0.162 → 0.161 | 64950 → 65557 | 73097 → 73473 |
+| 500 个叶组件 | 两者通过 | 0.202 → 0.159 | 0.228 → 0.184 | 66070 → 66677 | 83892 → 84201 |
+| 1000 个叶组件 | 两者通过 | 0.247 → 0.256 | 0.274 → 0.282 | 67470 → 68077 | 97360 → 97824 |
+| 5 层 | 两者通过 | 0.144 → 0.138 | 0.168 → 0.163 | 60887 → 62101 | 71119 → 71864 |
+| 10 层 | 两者通过 | 0.137 → 0.142 | 0.162 → 0.166 | 60977 → 63221 | 71649 → 73077 |
+| 15 层 | 两者通过 | 0.139 → 0.142 | 0.164 → 0.168 | 61067 → 64366 | 71955 → 74331 |
+| 20 层 | TS2321 → 通过 | 0.143 → 0.143 | 0.168 → 0.167 | 61345 → 64653 | 73638 → 74892 |
+| 30 层 | TS2321 → 通过 | 0.144 → 0.146 | 0.17 → 0.171 | 61615 → 64833 | 74979 → 75797 |
+| 50 层（分段） | 两者通过 | 0.145 → 0.152 | 0.169 → 0.177 | 61455 → 64053 | 73915 → 75769 |
+
+固定旧测试的检查时间约增加 1%。1000 个叶组件的检查耗时增加约 3.6%，实例化增加约 0.9%。最大深度样例的检查耗时增加约 4.8%。本轮通过的工作负载未出现 TS2321、TS2589 或 TS2590。
+
 ## 结论
 
-G1–G9 全部通过。本包在已验收的 TypeScript 版本上达到 Level 1 Schema Release Ready。旧 Context 保留其原有算法与公共签名。交付为工作树改动和本地 tarball。
+G1–G9 全部通过。本包在已验收的 TypeScript 版本上达到 Level 1 Schema Release Ready。旧 Context 保留原有算法与公共签名。交付为本地修复提交和 tarball。
