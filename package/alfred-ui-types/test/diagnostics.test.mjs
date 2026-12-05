@@ -65,6 +65,38 @@ test('compiler errors identify the field, path and reason without asking for ano
         source: "defineActions<StateOf<{ window: { root: { type: 'checkbox'; id: 'toggle' } } }, { variables: { mode: string } }>>()({ update: { ids: { toggle: { checked: '{var:mode}' } } } });",
         field: 'checked:', path: 'update.ids.toggle.checked', reason: 'Resolved value does not match',
       },
+      {
+        source: "defineActions<StateOf<{ window: { root: { id: 'root'; components: readonly [{ type: 'label'; id: 'old' }] } } }>>()({ remove: { ids: 'old' }, finish: { args: ['{value:old.text}'] } });",
+        field: "'{value:old.text}'", path: 'finish.args.0', reason: 'invalid getter',
+      },
+      {
+        source: "defineActions<StateOf<{ window: { root: { type: 'label'; id: 'old' } } }, { variables: { retain: number } }>>()({ replace: { retainids: '{var:retain}', ids: { old: { type: 'textarea' } } } });",
+        field: 'retainids:', path: 'replace.retainids', reason: 'must be boolean',
+      },
+      {
+        source: "defineActions<StateOf<{ window: { root: { id: 'panel'; layout: 'border' } } }>>()({ update: { ids: { panel: { components: [{ type: 'label' }] } } } });",
+        field: "{ type: 'label' }", path: 'update.ids.panel.components.0.constraints', reason: 'parent layout',
+      },
+      {
+        source: "defineUI.withContract<{ variables: { background: number } }>()({ window: { root: { events: { action: { type: 'script', src: 'run.js', async: '{var:background}' } } } } });",
+        field: 'async:', path: 'window.root.events.action.async', reason: 'Resolved value does not match',
+      },
+      {
+        source: "defineActions<StateOf<{ window: { id: 'main'; root: { type: 'textarea'; id: 'editor' } } }>>()({ functions: { ids: { main: '{var:external}', editor: 'zoom' } } });",
+        field: 'editor:', path: 'functions.ids.editor', reason: 'Unsupported component function',
+      },
+      {
+        source: "defineActions<StateOf<{ window: { root: { type: 'textarea'; id: 'editor' } } }>>()({ functions: { ids: { editor: ['{var:external}', 'zoom'] } } });",
+        field: 'editor:', path: 'functions.ids.editor', reason: 'Unsupported component function',
+      },
+      {
+        source: "defineActions<StateOf<{ window: { root: {} } }, { variables: {} }>>()({ finish: '{var:missing}' });",
+        field: 'finish:', path: 'finish', reason: 'Unknown placeholder',
+      },
+      {
+        source: "defineUI({ window: { root: { type: 'picker', items: [], selected: 'apple' } } });",
+        field: 'selected:', path: 'window.root.selected', reason: 'Selection is not an initial picker option',
+      },
     ];
     writeFileSync(join(directory, 'probe.mts'), ["import { defineUI, defineActions, type StateOf } from 'alfred-ui-types';", ...cases.map(value => value.source)].join('\n'));
     writeFileSync(join(directory, 'tsconfig.json'), JSON.stringify({

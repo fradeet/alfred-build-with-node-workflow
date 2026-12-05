@@ -78,3 +78,15 @@ DataView.selected 的行对象依据官方 Actions 中 basket_list.selected.name
 `UIDiagnostics` 是可选的纯类型诊断联合。borderless/toolbar、cornerradius 等结果是属性生效条件提示；DataView 列数范围提示描述 Alfred 的限制行为，均不自动升级为错误。动态数组不能证明 ID 唯一性，超出树分析深度以 uncertainty 记录。独立运行时校验模块仍作为后续可选工作，不随本次类型增强引入。
 
 本次性能抽查使用仓库安装的编译器：变更前原类型用例 Check time 约 0.44 秒、132 万次实例化；新增声明后的原消费用例（含新的 ESM/CJS 导入检查）约 0.57 秒、209 万次实例化。完整新套件还包含状态分支、局部绑定与失败诊断用例，约 4 秒、778 万次实例化；它与原套件覆盖范围不同，不直接比较总时间。以上是本机单次观测，不作为稳定性能承诺。普通数组和宽泛模板源不强行展开，以避免泛型声明出现过深实例化。
+
+2026-12-05：修正评审发现的八类边界，回归见 `test/review-regressions.ts`，字段级错误位置另由真实编译器诊断测试验证。
+
+- 初始变量按原始 JSON 验证契约，字符串不触发占位符处理；动态动作变量的处理规则保持原阶段语义。
+- picker 的选择集合使用预处理结果，未知选项放宽为 string。getter 不使用后续变量赋值重新解释旧选项绑定。分隔符继续不贡献选项值，变量和 fileraw 的返回内容不重复处理。
+- nullable 路径查询先确认非空部分的路径有效，再传播 null / undefined；空值不能使不存在的路径合法。
+- async 和 retainids 先解析布尔值，缺省分别为 false 和 true。异步可能性不再被当作同步结果；retainids 不确定时保留身份分支，显式新组件 ID 保持优先。
+- finish 的引用检查移动到最后的 FinishStep，使用前序命令处理后的状态，不再用初始树预检。输出契约只增加数据形状检查，不改变 getter 合法性。依据 [JSON Actions 执行顺序](https://www.alfredapp.com/help/alfredui/actions/json/) 和 [finish 参数](https://www.alfredapp.com/help/alfredui/actions/json/finish/)。
+- 动态函数命令和 ids 映射解析后再检查目标、函数和窗口关闭效果；无法排除关闭时生命周期保持不确定，确定的非关闭窗口函数可以保留 active。
+- update.components 复用布局约束规则，按合并后的有效父布局检查；新 layout 在本次更新阶段处理，旧布局中的占位符不会因后来变量赋值而重新解析。
+
+同日补充回归见 `test/validation-boundaries.ts`：部分动态函数映射及数组逐项检查已知函数能力；动态 finish 在最后执行阶段先校验引用，再保留结果不确定性；picker 的确定空集合保留 never，不再与未解析选项混为 string。字段诊断测试同时覆盖这三类错误。

@@ -18,9 +18,10 @@ export type ContainsNever<T, D extends readonly unknown[] = []> = [T] extends [n
     ? true extends { [K in keyof T]: ContainsNever<T[K], [...D, 0]> }[number] ? true : false
   : T extends object ? true extends { [K in keyof T]-?: ContainsNever<T[K], [...D, 0]> }[keyof T] ? true : false : false;
 /** Prefer a literal dotted key before interpreting a nested property path. */
-export type At<T, P extends string> = T extends null | undefined ? T
-  : P extends keyof T ? T[P] : P extends `${infer H}.${infer R}`
-    ? H extends keyof T ? At<T[H], R> : never : never;
+type NonNullAt<T, P extends string> = T extends unknown ? P extends keyof T ? T[P] : P extends `${infer H}.${infer R}`
+    ? H extends keyof T ? At<T[H], R> : never : never : never;
+export type At<T, P extends string> = NonNullAt<NonNullable<T>, P> extends infer V
+  ? [V] extends [never] ? never : V | Extract<T, null | undefined> : never;
 export type Paths<T, D extends readonly unknown[] = []> = D['length'] extends 8 ? never
   : T extends readonly unknown[] ? never : T extends object ? string extends keyof T ? string : {
     [K in keyof T & string]-?: K | `${K}.${Paths<T[K], [...D, 0]>}`

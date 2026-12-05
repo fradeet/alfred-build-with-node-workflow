@@ -5,7 +5,7 @@ import type { ContextualComponent } from './inference.js';
 import type { Layout } from './layouts.js';
 import type { Field, Merge, TypeIssue, IssuePath, StaticID, ContainsNever } from './model.js';
 import type { NormalizeTree, TreeIDs, Duplicates, TreeUncertainty } from './tree.js';
-import type { ResolveInput, ScriptArgumentsOf } from './placeholders.js';
+import type { ResolveInput, ScriptArgumentsOf, ResolveBoolean, InputContext } from './placeholders.js';
 import type { CheckInput, CheckNode, CheckUpdate, FunctionCheck } from './validation.js';
 import type { ActionContext } from './placeholders.js';
 import type { ExactInput } from './exact.js';
@@ -37,6 +37,8 @@ type PatchMerge<Old, Patch> = Omit<Old, keyof Patch>
   & { [K in Exclude<OptionalKeys<Patch>, keyof Old>]?: Exclude<Patch[K], undefined> };
 type Updated<Old, Patch> = PatchMerge<Old, Patch> extends infer N
   ? Patch extends { data: infer Data } ? Merge<N, { data: UpdatedData<Field<Old, 'data'>, Data> }> : N : never;
+/** Shared only with update validation; not part of the package's public API. */
+export type { LayoutOf, LayoutValid, Updated };
 type WalkChildren<S extends UIState, A, M, Op, Retain, D extends readonly unknown[]> =
   A extends readonly [infer H, ...infer R] ? Edit<S, H, M, Op, Retain, D> extends infer N
     ? [N] extends [never] ? WalkChildren<S, R, M, Op, Retain, D>
@@ -78,7 +80,7 @@ type CheckComponents<S extends UIState, M, Op, Retain = true> = { [ID in keyof M
     : Error<`replace.ids.${Extract<ID, string>}`, 'Constraints do not satisfy every possible parent layout'>)
     & NodeCheck<Normalize<S, M[ID]>, AfterMap<S, M, Op, Retain>, `replace.ids.${Extract<ID, string>}`> };
 type CheckUpdates<S extends UIState, M> = { [ID in keyof M]:
-  CheckUpdate<M[ID], Field<RegistryOf<S>, ID>, S, `update.ids.${Extract<ID, string>}`> };
+  CheckUpdate<M[ID], Field<RegistryOf<S>, ID>, S, `update.ids.${Extract<ID, string>}`, AfterMap<S, M, 'update'>> };
 type MapExpected<S extends UIState, M, Op extends 'insert' | 'replace' | 'update', Retain> = {
   [ID in keyof M]: ID extends keyof CommandMap<S, Op>
     ? M[ID] extends ExactInput<M[ID], CommandMap<S, Op>[ID]>
@@ -91,17 +93,20 @@ type MapError<S extends UIState, J, M, Op extends 'insert' | 'replace' | 'update
     readonly expected: { [K in Op]: Omit<Field<J, K>, 'ids'> & { ids: MapExpected<S, M, Op, Retain> } }
   };
 type ExternalTargets<S extends UIState, M> = Exclude<keyof M, keyof GuaranteedRegistry<S['tree']>>;
+type RetainFor<S extends UIState, C, Op> = Op extends 'replace'
+  ? ResolveBoolean<S, Field<C, 'retainids', true>, true> : true;
 type MapStep<S extends UIState, J, Op extends 'insert' | 'replace' | 'update'> =
   J extends Record<Op, infer Command> ? true extends IsDynamic<Command> ? UncertainState<S, `dynamic ${Op}`>
   : Command extends { ids: infer M } ? true extends HasDynamicMap<M> ? UncertainState<S, `dynamic ${Op} map`>
+    : [RetainFor<S, Command, Op>] extends [never] ? Error<'replace.retainids', 'Resolved value must be boolean'>
     : [Conflict<S, M>] extends [never]
       ? Pick<J, Op> extends Shape<S, Op> ? M extends ExactInput<M, CommandMap<S, Op>>
-        ? M extends (Op extends 'update' ? CheckUpdates<S, M> : CheckComponents<S, M, Op, Field<Command, 'retainids', true>>)
-          ? [ExternalTargets<S, M>] extends [never] ? WithTree<S, Edit<S, S['tree'], M, Op, Field<Command, 'retainids', true>>>
+        ? M extends (Op extends 'update' ? CheckUpdates<S, M> : CheckComponents<S, M, Op, RetainFor<S, Command, Op>>)
+          ? [ExternalTargets<S, M>] extends [never] ? WithTree<S, Edit<S, S['tree'], M, Op, RetainFor<S, Command, Op>>>
             : UncertainState<S, 'external target tree'>
-          : MapError<S, J, M, Op, Field<Command, 'retainids', true>>
-        : MapError<S, J, M, Op, Field<Command, 'retainids', true>>
-      : MapError<S, J, M, Op, Field<Command, 'retainids', true>>
+          : MapError<S, J, M, Op, RetainFor<S, Command, Op>>
+        : MapError<S, J, M, Op, RetainFor<S, Command, Op>>
+      : MapError<S, J, M, Op, RetainFor<S, Command, Op>>
     : Error<`${Op}.ids`, 'Parent and descendant targets have unspecified ordering'> : S : S;
 type RemoveStep<S extends UIState, J> = J extends { remove: infer C }
   ? true extends IsDynamic<C> ? UncertainState<S, 'dynamic remove'>
@@ -159,7 +164,7 @@ type DialogStep<S extends UIState, J> = J extends { opendialog: infer C }
         ? Error<'opendialog.action', 'Invalid dialog callback'>
         : Merge<UncertainState<Next, 'deferred dialog callback'>, { phase: 'unknown' }>
       : Next : Next : never : S;
-type CouldClose<V> = V extends readonly unknown[] ? CouldClose<V[number]>
+type CouldClose<V> = unknown extends V ? true : V extends readonly unknown[] ? CouldClose<V[number]>
   : V extends string ? string extends V ? true : V extends 'close' | `${string}{${string}` ? true : false : false;
 type CloseEffect<S extends UIState, F> = F extends { ids: infer M extends object }
   ? true extends { [K in keyof M]: Field<RegistryOf<S>, K> extends WindowTarget ? CouldClose<M[K]> : false }[keyof M]
@@ -175,22 +180,49 @@ type FunctionError<S extends UIState, F> = Error<'functions.ids', 'Unknown targe
 type FunctionValues<S extends UIState, M> = { [K in keyof M]: M[K] & FunctionCheck<{
   type: 'function'; src: K; args: Exclude<M[K], undefined>;
 }, ActionContext<S>, `functions.ids.${Extract<K, string>}`> };
-type FunctionsStep<S extends UIState, J> = J extends { functions: infer F }
-  ? { functions: F } extends Shape<S, 'functions'>
+type KnownFunctionsStep<S extends UIState, F> =
+  { functions: F } extends Shape<S, 'functions'>
     ? F extends ExactInput<F, NonNullable<Field<Shape<S, 'functions'>, 'functions'>>>
       ? F extends { ids: infer M } ? M extends string ? CloseEffect<S, F>
         : M extends FunctionValues<S, M> ? CloseEffect<S, F> : FunctionError<S, F> : CloseEffect<S, F>
       : FunctionError<S, F>
-    : FunctionError<S, F> : S;
+    : FunctionError<S, F>;
+type UnknownFunctions<S extends UIState> = Merge<S, {
+  readonly phase: 'unknown'; readonly uncertainty: S['uncertainty'] | 'dynamic functions'
+}>;
+type UnresolvedFunction<V> = unknown extends V ? true : V extends readonly unknown[] ? UnresolvedFunction<V[number]>
+  : V extends string ? string extends V ? true : false : false;
+/** Check each element before indexing an array: unknown must not absorb its known siblings. */
+type PartialFunctionValue<V, Expected> = unknown extends V ? V : V extends readonly unknown[]
+  ? { [I in keyof V]: PartialFunctionValue<V[I], Extract<Expected, readonly unknown[]>[number]> }
+  : string extends V ? V : V extends Expected ? V : never;
+type PartialFunctionValues<S extends UIState, M extends object> = {
+  [K in keyof M]: K extends keyof CommandMap<S, 'functions'> ? PartialFunctionValue<M[K], CommandMap<S, 'functions'>[K]> : never
+};
+type PartialFunctionMap<S extends UIState, R, M extends object> = true extends {
+  [K in keyof M]: UnresolvedFunction<M[K]>
+}[keyof M] ? M extends PartialFunctionValues<S, M> ? CloseEffect<S, R> : FunctionError<S, R>
+  : KnownFunctionsStep<S, R>;
+type FunctionsStep<S extends UIState, J> = J extends { functions: infer F }
+  ? ResolveInput<InputContext<S>, F, 'json'> extends infer R
+    ? unknown extends R ? UnknownFunctions<S> : R extends object
+      ? R extends { ids: infer M } ? unknown extends M ? UnknownFunctions<S>
+        : M extends object ? string extends keyof M ? UnknownFunctions<S> : PartialFunctionMap<S, R, M>
+          : FunctionError<S, R>
+      : KnownFunctionsStep<S, R> : FunctionError<S, R> : never : S;
 type PopupStep<S extends UIState, J> = J extends { popupmenu: infer P }
   ? { popupmenu: P } extends Shape<S, 'popupmenu'> ? S : Error<'popupmenu.src', 'Unknown component ID'> : S;
 type FinishStep<S extends UIState, J> = J extends { finish: infer F }
-  ? true extends IsDynamic<F> ? Merge<S, { readonly phase: 'unknown'; readonly uncertainty: S['uncertainty'] | 'dynamic finish' }>
+  ? F extends CheckInput<F, unknown, S, 'finish', 'finish'>
+    ? true extends IsDynamic<F> ? Merge<S, { readonly phase: 'unknown'; readonly uncertainty: S['uncertainty'] | 'dynamic finish' }>
     : S['contract'] extends { finish: infer Expected }
       ? true extends ContainsNever<ResolveInput<S, F, 'finish'>> ? Error<'finish', 'Unresolved downstream payload'>
         : ResolveInput<S, F, 'finish'> extends Expected ? Merge<S, { readonly phase: 'finished' }>
         : Error<'finish', 'Downstream payload does not match its contract'>
-      : Merge<S, { readonly phase: 'finished' }> : S;
+      : Merge<S, { readonly phase: 'finished' }>
+    : Error<'finish', 'Invalid finish placeholder or getter'> & { readonly expected: {
+      finish: CheckInput<F, unknown, S, 'finish', 'finish'>
+    } } : S;
 type Step<S, J, Op> = S extends UIState ? Op extends 'variables' ? VariableStep<S, J>
   : Op extends 'remove' ? RemoveStep<S, J> : Op extends 'insert' | 'update' | 'replace' ? MapStep<S, J, Op>
   : Op extends 'sheet' ? SheetStep<S, J> : Op extends 'functions' ? FunctionsStep<S, J>
@@ -201,10 +233,10 @@ type Steps<S, J, Ops extends readonly unknown[]> = Ops extends readonly [infer H
 /** Commands run in Alfred's documented order, never JavaScript property insertion order. */
 type Run<S extends UIState, J> = Steps<S, J,
   ['variables', 'remove', 'insert', 'update', 'replace', 'sheet', 'opendialog', 'functions', 'popupmenu', 'finish']>;
-type Payload<S extends UIState, J> = { [K in keyof J]: K extends 'insert' | 'replace' | 'update' | 'sheet' | 'variables' ? J[K]
+type Payload<S extends UIState, J> = { [K in keyof J]: K extends 'insert' | 'replace' | 'update' | 'sheet' | 'variables' | 'finish' ? J[K]
   : K extends 'opendialog' ? J[K] extends object ? { [F in keyof J[K]]: F extends 'action' ? J[K][F]
     : CheckInput<J[K][F], unknown, S, 'json', `opendialog.${Extract<F, string>}`> } : J[K]
-  : CheckInput<J[K], unknown, S, K extends 'finish' ? 'finish' : 'json', Extract<K, string>> };
+  : CheckInput<J[K], unknown, S, 'json', Extract<K, string>> };
 type OptionalKeys<J> = { [K in keyof J]-?: {} extends Pick<J, K> ? K : never }[keyof J];
 type OptionalTargets<J> = { [K in keyof J]: K extends 'remove' | 'insert' | 'update' | 'replace' | 'functions'
   ? 'ids' extends OptionalKeys<NonNullable<J[K]>> ? K : never : never }[keyof J];
@@ -244,8 +276,9 @@ type JSONSource<S extends UIState, Source> = Source extends object ? ApplyJSONAc
       : R extends keyof Field<S['contract'], 'files'> ? ApplyJSONActions<S, Field<S['contract'], 'files'>[R]>
         : Merge<UncertainState<S, 'external JSON action'>, { readonly phase: 'unknown' }> : never : never;
 /** Inline JSON and declared synchronous script results can be analysed. Async results cannot be sequenced as completed. */
-type ActionBody<S extends UIState, A> = A extends Action
-  ? true extends Field<A, 'async', false> ? Merge<UncertainState<S, 'async action'>, { readonly phase: 'unknown' }>
+type ActionBody<S extends UIState, A, Preprocess extends UIState> = A extends Action
+  ? [ResolveBoolean<Preprocess, Field<A, 'async', false>, false>] extends [never] ? never
+  : true extends ResolveBoolean<Preprocess, Field<A, 'async', false>, false> ? Merge<UncertainState<S, 'async action'>, { readonly phase: 'unknown' }>
   : A extends { type: 'json'; src: infer J } ? JSONSource<S, J>
     : A extends { type: 'script' } ? ScriptResult<S, A>
     : A extends { type: 'function'; src: infer ID extends string } ? A extends ActionFor<RegistryOf<S>, S['templates']>
@@ -256,7 +289,7 @@ type ActionBody<S extends UIState, A> = A extends Action
 type ActionBranch<S extends UIState, A> = S['phase'] extends 'active'
   ? A extends ExactInput<A, Action> ? A extends CheckInput<A, unknown, S, 'event', 'action'>
     ? VariableStep<S, A> extends infer Captured extends UIState
-      ? A extends A & FunctionCheck<A, ActionContext<Captured>, 'action'> ? ActionBody<Captured, A> : never : never : never : never : never;
+      ? A extends A & FunctionCheck<A, ActionContext<Captured>, 'action'> ? ActionBody<Captured, A, S> : never : never : never : never : never;
 type ActionResults<S extends UIState, A> = S extends unknown ? A extends unknown
   ? ActionBranch<S, A> extends infer R ? [R] extends [never] ? Error<'action', 'Invalid action branch'> : R : never : never : never;
 export type ApplyAction<S extends UIState, A> = ActionResults<S, A> extends infer R ? [R] extends [UIState] ? R : never : never;

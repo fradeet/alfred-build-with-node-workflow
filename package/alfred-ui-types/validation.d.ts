@@ -1,22 +1,19 @@
 import type { ComponentConfigFor, ComponentKind } from './component-spec.js';
 import type { UIContract } from './contracts.js';
 import type { UIState, StateOf, RegistryOf } from './state.js';
-import type { ProcessingStage, ActionContext, ResolveInput, ScriptArgumentsOf } from './placeholders.js';
+import type { ProcessingStage, ActionContext, ResolveInput, ScriptArgumentsOf, InputContext, PickerChoices } from './placeholders.js';
 import type { Field, Kind, Merge, TypeIssue, IsIssue, Join, StaticID, NativeShape } from './model.js';
 import type { NormalizeTree, Duplicates, TreeIDs } from './tree.js';
 import type { PreprocessingText, JSONValue } from './values.js';
 import type { DataRowFor, BindingPatchFor, BindingPaths, CellRegistry } from './data-inference.js';
 import type { ExactInput } from './exact.js';
-import type { TransitionResult } from './transitions.js';
+import type { TransitionResult, LayoutOf, LayoutValid, Updated } from './transitions.js';
 import type { JSONActions } from './actions.js';
 import type { Action } from './actions.js';
 import type { ActionFor } from './references.js';
 import type { FunctionActionFor } from './references.js';
 
-type Open<S extends UIState> = S['contract'] extends { variables: object } ? S
-  : Merge<S, { variables: S['variables'] & Readonly<Record<string, unknown>> }>;
-type Context<C> = C extends UIState ? Open<C> : C extends { state: infer S extends UIState }
-  ? Merge<C, { state: Open<S> }> : C;
+type Context<C> = InputContext<C>;
 type Raw<E> = E extends PreprocessingText ? never : Exclude<E, undefined>;
 type ObjectShape<E> = Exclude<NonNullable<E>, PreprocessingText>;
 type ItemShape<E> = Extract<ObjectShape<E>, readonly unknown[]> extends infer A
@@ -35,6 +32,13 @@ export type CheckInput<V, E, C, Stage extends ProcessingStage, P extends string,
   : V extends object ? { [K in keyof V]: CheckInput<V[K], Field<ObjectShape<E>, K, unknown>, C, Stage,
     Join<P, Extract<K, string | number>>, [...D, 0], Strict> }
   : V extends Raw<E> ? V : TypeIssue<P, 'Value does not match the property type'>;
+
+/** Initial variables contain raw JSON. Placeholder-looking strings remain literal data. */
+type CheckRaw<V, E, P extends string, D extends readonly unknown[] = []> = D['length'] extends 20 ? V
+  : V extends readonly unknown[] ? { [K in keyof V]: CheckRaw<V[K], E extends readonly (infer I)[] ? I : unknown,
+    Join<P, Extract<K, string | number>>, [...D, 0]> }
+  : V extends object ? { [K in keyof V]: CheckRaw<V[K], Field<NonNullable<E>, K, unknown>, Join<P, Extract<K, string | number>>, [...D, 0]> }
+  : [V] extends [E] ? V : TypeIssue<P, 'Raw value does not match the variable contract'>;
 
 type Shape<N> = Kind<N> extends infer K extends ComponentKind ? ComponentConfigFor<K> : unknown;
 type Stage<C> = C extends { row: never } ? 'event' : C extends { row: unknown } ? 'cell' : 'event';
@@ -71,6 +75,7 @@ type CheckAction<A, C, P extends string, D extends readonly unknown[], Strict ex
     : A extends object ? (Strict extends true ? ScriptCheck<A, Captured<C, A>> & FunctionCheck<A, C, P> : unknown) & { [K in keyof A]: K extends 'variables'
       ? VariablesCheck<A[K], C, Join<P, K>, D, Strict>
       : K extends 'args' ? CheckInput<A[K], unknown, Captured<C, A>, Stage<C>, Join<P, K>, D, Strict>
+      : K extends 'async' ? CheckInput<A[K], boolean, C, 'initial', Join<P, K>, D, Strict>
       : K extends 'src' ? A extends { type: 'json' } ? CheckJSON<A[K], Captured<C, A>, Join<P, K>, D, Strict>
         : CheckInput<A[K], unknown, C, Stage<C>, Join<P, K>, D, Strict> : A[K] }
     : A extends string ? Strict extends true ? CheckInput<A, DynamicActionShape<C>, C, Stage<C>, P, D, Strict> : A : A;
@@ -89,9 +94,10 @@ type CheckMenu<M, C, P extends string, D extends readonly unknown[], Strict exte
   : M extends readonly unknown[] ? { [K in keyof M]: CheckMenu<M[K], C, Join<P, Extract<K, string | number>>, [...D, 0], Strict> }
   : M extends object ? { [K in keyof M]: K extends 'action' ? CheckAction<M[K], C, Join<P, K>, [...D, 0], Strict>
     : K extends 'submenu' ? CheckMenu<M[K], C, Join<P, K>, [...D, 0], Strict> : M[K] } : M;
-type PickerValue<I> = I extends { type: 'separator' } ? never : I extends { value: infer V } ? V : never;
-type PickerSelected<N, V, P extends string> = N extends { items: readonly (infer I)[] }
-  ? V extends PreprocessingText ? V : V extends PickerValue<I> ? V : TypeIssue<P, 'Selection is not an initial picker option'> : V;
+type PickerSelected<N, V, S extends UIState, P extends string> = CheckInput<V, string, S, 'initial', P>
+  & (ResolveInput<InputContext<S>, V, 'initial'> extends infer R ? unknown extends R ? V
+    : string extends R ? V : [R] extends [PickerChoices<S, N>] ? V
+      : TypeIssue<P, 'Selection is not an initial picker option'> : never);
 type RowBusiness<S extends UIState, N> = N extends { id: infer ID extends keyof Field<S['contract'], 'rows'> }
   ? Field<S['contract'], 'rows'>[ID] : {};
 type RootOf<N, S extends UIState> = NormalizeTree<Field<Field<N, 'cell'>, 'root'>, S['templates'], Field<S['contract'], 'files'>>;
@@ -140,22 +146,37 @@ export type CheckNode<N, S extends UIState, P extends string = 'root', D extends
     : K extends 'menu' ? CheckMenu<N[K], Merge<ActionContext<S, N>, Local>, Join<P, K>, [...D, 0], Strict>
     : K extends 'cell' ? Cell<N[K], N, S, Join<P, K>, [...D, 0], Strict>
     : K extends 'data' ? CheckData<N[K], N, S, Join<P, K>, [...D, 0], Strict>
-    : K extends 'selected' ? Kind<N> extends 'picker' ? PickerSelected<N, N[K], Join<P, K>>
+    : K extends 'selected' ? Kind<N> extends 'picker' ? PickerSelected<N, N[K], S, Join<P, K>>
       : CheckInput<N[K], Field<Shape<N>, K, unknown>, S, 'initial', Join<P, K>, D, Strict>
     : CheckInput<N[K], Field<Shape<N>, K, unknown>, S, 'initial', Join<P, Extract<K, string>>, D, Strict> } : N;
 
 /** Updating handlers retains the target self context; data modifications keep their row contract. */
-export type CheckUpdate<Patch, N, S extends UIState, P extends string> = Patch extends object ? {
-  [K in keyof Patch]: K extends 'events' | 'shortcuts' ? CheckEvents<Patch[K], ActionContext<S, N>, Join<P, K>, [], true>
-    : K extends 'menu' ? CheckMenu<Patch[K], ActionContext<S, N>, Join<P, K>, [], true>
+export type CheckUpdate<Patch, N, S extends UIState, P extends string, Next extends UIState = S> = Patch extends object ? {
+  [K in keyof Patch]: K extends 'events' | 'shortcuts' ? CheckEvents<Patch[K], ActionContext<Next, Updated<N, Patch>>, Join<P, K>, [], true>
+    : K extends 'menu' ? CheckMenu<Patch[K], ActionContext<Next, Updated<N, Patch>>, Join<P, K>, [], true>
     : K extends 'data' ? CheckData<Patch[K], N, S, Join<P, K>, [], true>
-    : K extends 'components' ? Patch[K] extends readonly unknown[]
-      ? CheckChildren<NormalizeChildren<Patch[K], S>, S, Join<P, K>, [], true, {}> : Patch[K]
+    : K extends 'components' ? UpdateChildren<Patch[K], N, Patch, S, Next, Join<P, K>>
     : CheckInput<Patch[K], Field<Shape<N>, K, unknown>, S, 'json', Join<P, Extract<K, string>>>
 } : Patch;
-type NormalizeChildren<A extends readonly unknown[], S extends UIState> = {
-  [K in keyof A]: NormalizeTree<A[K], S['templates'], Field<S['contract'], 'files'>>
+/** Only a newly supplied layout is preprocessed now; an old placeholder must not be re-evaluated. */
+type UpdateLayout<N, Patch, S extends UIState> = 'layout' extends keyof Patch
+  ? LayoutOf<{ layout: ResolveInput<InputContext<S>, Exclude<Field<Patch, 'layout'>, undefined>, 'initial'> }>
+    | ({} extends Pick<Patch, Extract<'layout', keyof Patch>> ? LayoutOf<N> : never)
+  : LayoutOf<N>;
+type UpdatedChildren<A extends readonly unknown[], N, Patch, S extends UIState, Next extends UIState, P extends string> = {
+  [K in keyof A]: A[K]
+    & (LayoutValid<A[K], S['templates'], UpdateLayout<N, Patch, S>> extends true ? unknown
+      : TypeIssue<Join<Join<P, Extract<K, string | number>>, 'constraints'>, 'Constraints do not satisfy every possible parent layout'>)
+    & ExpandedChild<A[K], Next, Join<P, Extract<K, string | number>>>
 };
+type ExpandedChild<C, S extends UIState, P extends string> = NormalizeTree<C, S['templates'], Field<S['contract'], 'files'>> extends infer N
+  ? [N] extends [CheckNode<N, S, P>] ? unknown : CheckNode<N, S, P> : never;
+type UpdateChildren<A, N, Patch, S extends UIState, Next extends UIState, P extends string> = A extends readonly unknown[]
+  ? UpdatedChildren<A, N, Patch, S, Next, P>
+  : CheckInput<A, Field<Shape<N>, 'components', unknown>, S, 'json', P>
+    & (ResolveInput<InputContext<S>, A, 'initial'> extends infer R ? R extends readonly unknown[]
+      ? [R] extends [UpdatedChildren<R, N, Patch, S, Next, P>] ? unknown
+        : TypeIssue<P, 'Resolved children do not satisfy their parent layout'> : unknown : unknown);
 
 type CheckRoot<S extends UIState, Strict extends boolean> =
   S['tree'] extends CheckNode<S['tree'], S, 'window.root', [], Strict> ? [Duplicates<[
@@ -171,6 +192,6 @@ type PulseCheck<UI, S extends UIState> = UI extends { pulse: infer P extends obj
 export type StaticUICheck<UI> = RootValidation<UI, {}, false>;
 /** Explicit contracts opt into variable types, stage checks and local row contracts. */
 export type ContractUICheck<UI, C extends UIContract> = StateOf<UI, C> extends infer S extends UIState ? RootValidation<UI, C, true>
-  & (UI extends { variables: infer V } ? { variables: CheckInput<V, Field<C, 'variables', unknown>, S, 'initial', 'variables'> }
+  & (UI extends { variables: infer V } ? { variables: CheckRaw<V, Field<C, 'variables', unknown>, 'variables'> }
     & (C extends { variables: object } ? V extends ExactInput<V, Partial<C['variables']>> ? unknown : TypeIssue<'variables', 'Unknown variable or invalid initial value'> : unknown) : unknown)
   & PulseCheck<UI, S> : never;

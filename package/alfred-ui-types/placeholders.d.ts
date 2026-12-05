@@ -14,16 +14,34 @@ type Registry<C> = C extends UIState ? RegistryOf<C>
   : C extends { state: infer S extends UIState } ? Merge<RegistryOf<S>, Field<C, 'local'>> : C;
 type Variables<C> = [State<C>] extends [never] ? {} : State<C>['variables'];
 type Contract<C> = [State<C>] extends [never] ? {} : State<C>['contract'];
+type Open<S extends UIState> = S['contract'] extends { variables: object } ? S
+  : Merge<S, { variables: S['variables'] & Readonly<Record<string, unknown>> }>;
+/** Internal checks permit undeclared runtime variables only without a closed variable contract. */
+export type InputContext<C> = C extends UIState ? Open<C> : C extends { state: infer S extends UIState }
+  ? Merge<C, { state: Open<S> }> : C;
 type RowFor<C, Node> = Node extends { id: infer ID extends keyof Field<Contract<C>, 'rows'> }
   ? DataRowFor<NormalizeTree<Field<Field<Node, 'cell'>, 'root'>, Field<State<C>, 'templates'>, Field<Contract<C>, 'files'>>,
     Extract<Field<Contract<C>, 'rows'>[ID], object>>
   : Node extends { data: { src: readonly (infer Row)[] } } ? [Row] extends [never] ? JSONObject : Widen<Row> : JSONObject;
-type PickerValue<N> = N extends { items: readonly (infer I)[] } ? I extends { type: 'separator' } ? never
-  : I extends { value: infer V extends string } ? V : string : string;
+type NativePickerValue<I> = I extends object ? Field<I, 'type', 'item'> extends infer K
+  ? [K] extends ['separator'] ? never : [K] extends ['item' | undefined]
+    ? I extends { value: infer V } ? [V] extends [string] ? V : string : never
+    : string : string : string;
+type PickerItemValue<C, I> = [I] extends [never] ? never : ResolveInput<InputContext<C>, I, 'initial'> extends infer R
+  ? [R] extends [never] ? string : NativePickerValue<R> : string;
+/** string denotes an unresolved choice set, rather than a literal placeholder option. */
+export type PickerChoices<C, N> = N extends { items: infer A }
+  ? A extends readonly unknown[] ? PickerItemValue<C, A[number]>
+    : ResolveInput<InputContext<C>, A, 'initial'> extends infer Items
+      ? Items extends readonly unknown[] ? NativePickerValue<Items[number]> : string : string : string;
+/** Options were bound when built. Later variable writes must not retroactively change them. */
+type PickerReadContext<C> = C extends UIState ? Merge<C, {
+  variables: C['contract'] extends { variables: infer V extends object } ? V : Readonly<Record<string, unknown>>;
+}> : C extends { state: infer S extends UIState } ? Merge<C, { state: PickerReadContext<S> }> : C;
 /** Context-dependent getter values, retaining complete protocol capabilities. */
 export type GettersOf<C, Node> = Kind<Node> extends 'dataview' ? { selected: RowFor<C, Node> | null }
   : Kind<Node> extends 'picker' ? { selected: { text: string; value:
-    Contract<C> extends { closedPickers: true } ? PickerValue<Node> : string } }
+    Contract<C> extends { closedPickers: true } ? PickerChoices<PickerReadContext<C>, Node> : string } }
   : Kind<Node> extends infer K extends ComponentKind ? ComponentGettersFor<K> : never;
 type Self<C> = C extends { self: infer N } ? N : never;
 type Getter<C, Ref extends string> = Ref extends `self.${infer P}` ? At<GettersOf<C, Self<C>>, P> : {
@@ -68,6 +86,12 @@ type ResolveString<C, S extends string, Stage extends ProcessingStage, D extends
 export type ResolveInput<C, V, Stage extends ProcessingStage = 'event', D extends readonly unknown[] = []> =
   D['length'] extends 20 ? unknown : V extends string ? ResolveString<C, V, Stage, D>
   : V extends object ? { [K in keyof V]: ResolveInput<C, V[K], Stage, [...D, 0]> } : V;
+
+/** Omitted flags use their protocol default; unresolved flags preserve both boolean outcomes. */
+export type ResolveBoolean<C, V, Default extends boolean> = [Exclude<V, undefined>] extends [never] ? Default
+  : ResolveInput<InputContext<C>, Exclude<V, undefined>, 'initial'> extends infer R
+    ? [R] extends [never] ? never : unknown extends R ? boolean
+      : [R] extends [boolean] ? R | (undefined extends V ? Default : never) : never : never;
 
 type Flatten<A extends readonly unknown[]> = A extends readonly [infer H, ...infer R]
   ? H extends readonly unknown[] ? [...Flatten<H>, ...Flatten<R>] : [H, ...Flatten<R>]

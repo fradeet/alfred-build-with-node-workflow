@@ -305,9 +305,13 @@ type Checked = ValueOf<S0, '{value:remember.checked}'>; // boolean
 
 `VariableValuesOf` 让显式契约优先于初始值；无契约时拓宽初始字面量，不能从默认字符串猜测布尔值或业务枚举。名称声明不证明变量已经被事件赋值。启动参数、持久化和外部输入的真实性由使用方验证。
 
+初始 `variables` 按原始 JSON 检查；其中的 `'{var:name}'`、`'{value:id.text}'` 等文本不会被当作引用解析。事件动作和 JSON Actions 中的 variables 仍按各自阶段处理占位符。
+
 `ScriptVariablesOf` 只包含确定设置 `scriptenv: true` 的 UI 变量；`PossibleScriptVariablesOf` 还包含布尔设置中可能导出的名称。`ScriptEnvironmentOf` 的值为可缺失的字符串，不能直接当作逻辑布尔值或 JSON 对象。
 
 `ResolveInput<State, Value, Stage>` 支持 `initial`、`event`、`json`、`filter`、`cell`、`pulse`、`finish`、`template`。完整占位符保留逻辑类型，复合文本得到字符串；无效路径或阶段得到 `never`，缺少文件/常量契约时得到 `unknown`。已提供的文件/常量表会检查名称；`file` 的内容继续处理，`fileraw` 和变量返回的内容不再次处理。`ActionContext<State, Self, Row>` 可为查询补充 self 和数据行。
+
+nullable getter 先验证非空部分的属性路径；不存在的路径得到 `never`，合法路径才保留对应的 null / undefined。对象中包含点号的原始键仍优先于嵌套路径。
 
 `withContract()` 会拒绝 `{var:mode}` 填入 `checked`，也会拒绝 Pulse 参数中的 getter、复合变量文本。`references`、`rows`、`files`、`constants`、`scripts` 和 `finish` 可按需要补充契约。这里只声明静态承诺，不读取文件或解析输入。
 
@@ -368,12 +372,21 @@ type Finished = ApplyJSONActions<S3, typeof done>;
 // Finished.phase 为 'finished'，不能继续提交 UI 命令。
 ```
 
-JSON 命令按 Alfred 固定顺序检查，与对象键顺序无关。getter 应先捕获到外层动作变量或 JSONActions.variables，再通过 `{var:...}` 用于命令。`finish` 使用专门的动态参数阶段。
+JSON 命令按 Alfred 固定顺序检查，与对象键顺序无关。普通命令需要的 getter 应先捕获到外层动作变量或 JSONActions.variables，再通过 `{var:...}` 使用。`finish` 最后执行，其 args / variables 按执行到 finish 时的状态检查；有无 finish 输出契约均执行引用检查，契约另外约束输出类型。例如：
 
-- insert 保留父子关系并检查目标布局；替换使用父布局，处理显式新 ID 和默认 retainids；删除连同后代一起移除。
-- update 按组件能力检查，后续操作能看到布局、组件树及 picker 选项的变化；不把所有对象更新宣称为原生深合并。DataView 增量更新保留可能数据行的保守联合。
+```ts
+const finishWithNewField = defineActions<S0>()({
+  insert: { ids: { content: [{ type: 'textfield', id: 'finalText', text: 'Ready' }] } },
+  finish: { args: ['{value:finalText.text}'] },
+});
+```
+
+该新组件在 finish 阶段已经存在；前面被删除的组件不能再引用，替换后的组件按新的 getter 能力检查。整个 finish 使用占位符或复合字符串时，也先检查变量、文件和 getter 引用，再将无法确定的执行结果标记为 unknown。
+
+- insert 保留父子关系并检查目标布局；替换使用父布局，处理显式新 ID 和默认 retainids。retainids 占位符先解析为布尔值；无法确定时保留两种身份结果，旧 ID 不保证存在。删除连同后代一起移除。
+- update 按组件能力检查，替换 components 时按照 patch 生效后的父布局检查子约束，包括同时修改 layout、可选 layout 和已知动态子数组。后续操作能看到布局、组件树及 picker 选项的变化；不把所有对象更新宣称为原生深合并。DataView 增量更新保留可能数据行的保守联合。
 - 同一映射同时操作父节点和后代会被拒绝，避免猜测未规定的映射内部顺序。不同命令之间仍遵循官方阶段顺序。
-- `closedPickers: true` 可收窄选择值；启用后必须让所有选项修改经过状态迁移。未启用时 getter 保留协议中的 string。
+- picker 在能够确定预处理后的选项集合时检查 selected，未解析的选项不会成为原始占位符文本枚举。`items: []` 是确定的空集合，会拒绝字面量 selected。`closedPickers: true` 可收窄选择值，空集合的选择值为 never；启用后必须让所有选项修改经过状态迁移，选项不确定时 getter 保留 string。选项中的变量按契约允许的值保守推导，后续变量赋值不会被当作已经重新绑定了旧选项。
 - sheet 在独立表中记录，`SheetRegistryOf` 查询其局部 Registry；关闭未知 sheet 会报错。它的 ID 不自动成为主树目标。
 - `InsertRegistry<State, Command>`、`RemoveRegistry<State, ID>`、`ReplaceRegistry<State, ID, Component, Retain>` 是迁移后的 Registry 投影，输入需要完整 State。
 
@@ -382,6 +395,8 @@ JSON 命令按 Alfred 固定顺序检查，与对象键顺序无关。getter 应
 ## 脚本、未知状态与可选诊断
 
 `ApplyAction` 处理单个事件动作；`ApplyActions` 折叠确定的同步元组。`UIContract.scripts` 按脚本路径声明逻辑 `args`、可选传输后 `argv` 和 `result`，同步结果才参与迁移。`ScriptArgumentsOf<State, Action, 'logical' | 'argv'>` 区分逻辑 JSON 与传输字符串，并处理 flattenarrayargs。`files` 中已声明的 JSON 动作也可参与推导。
+
+async 占位符按动作预处理上下文解析，缺省为 false；确定为 false 才同步应用脚本结果，可能为 true 时生命周期为 unknown。函数命令本体、ids 映射和函数值也先解析；映射或函数数组中部分值未知时，仍逐项检查已知目标及函数名。已知 window.close 或无法排除窗口关闭的动态映射，会保留生命周期不确定性。
 
 ```ts
 type ScriptContract = {
