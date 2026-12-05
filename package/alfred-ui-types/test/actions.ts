@@ -1,4 +1,4 @@
-import type { Action, JSONActions } from 'alfred-ui-types';
+import type { Action, JSONActions } from 'alfred-ui-types/schema';
 
 const actions = [
   { type: 'log', args: ['Message', '{var:state}'] },

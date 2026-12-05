@@ -275,6 +275,8 @@ export interface TextField extends TextInputBase {
 export interface PasswordField extends TextInputBase {
   /** 密码输入组件。 */
   type: 'passwordfield';
+  /** 密码文本仅作为 getter，初始化或更新配置不得提供该字段。 */
+  text?: never;
   /** 文本颜色，默认 textColor；文档未声明可设为 null。 */
   colour?: Input<Colour>;
 }

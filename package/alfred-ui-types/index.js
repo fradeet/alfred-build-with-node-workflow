@@ -1,6 +1,6 @@
 'use strict';
 
-/** Compile-time checks live in strict.d.ts; keep the original object at runtime. */
+/** Compile-time checks live in context/strict.d.ts; keep the original object at runtime. */
 function defineUI(ui) {
   return ui;
 }

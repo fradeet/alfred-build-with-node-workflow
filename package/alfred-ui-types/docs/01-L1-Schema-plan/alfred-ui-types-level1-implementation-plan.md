@@ -56,7 +56,7 @@ schema ──X──► context / strict / diagnostics / runtime / project code
 - [ ] 依现有锁文件安装或复用依赖，若需安装优先 `pnpm install --frozen-lockfile`；不得自动改锁文件。
 - [ ] 运行 `pnpm --filter alfred-ui-types typecheck`、`pnpm --filter alfred-ui-types test`；记录基线错误并区分已存在与新增错误。
 - [ ] 记录现有 `pnpm pack` 文件清单及根入口消费行为，检查 `.d.ts` 的 import/export 路径；以同环境记录编译性能（见 Phase 5）。
-- [ ] 建立 `docs/schema-audit.md`：实际 HEAD、基线命令结果、文件/符号清单、消费者、已知缺陷、目标版本与官方文档核对日期。
+- [ ] 建立 `docs/01-L1-Schema-plan/schema-audit.md`：实际 HEAD、基线命令结果、文件/符号清单、消费者、已知缺陷、目标版本与官方文档核对日期。
 
 验收：有可复查基线；现有失败不能被误记为本次引入，也不能被静默忽略。基线失败仍可继续隔离工作，但最终需明确阻塞项。
 
@@ -116,7 +116,7 @@ package/alfred-ui-types/
     consumer/
     performance/
     language-service/
-  docs/
+  docs/01-L1-Schema-plan/
     schema-audit.md
     api-coverage.md
     known-limitations.md
@@ -157,7 +157,7 @@ package/alfred-ui-types/
     "./schema": { "types": "./schema/index.d.ts" },
     "./context": { "types": "./context/index.d.ts" }
   },
-  "files": ["*.d.ts", "schema/**/*.d.ts", "context/**/*.d.ts", "internal/**/*.d.ts", "index.js", "LICENSE", "REFERENCE.md", "README.md", "docs/known-limitations.md", "docs/api-coverage.md"]
+  "files": ["*.d.ts", "schema/**/*.d.ts", "context/**/*.d.ts", "internal/**/*.d.ts", "index.js", "LICENSE", "REFERENCE.md", "README.md", "docs/01-L1-Schema-plan/known-limitations.md", "docs/01-L1-Schema-plan/api-coverage.md"]
 }
 ```
 
@@ -231,7 +231,7 @@ package/alfred-ui-types/
 
 ### 4.6 API 覆盖矩阵（必须交付）
 
-`docs/api-coverage.md` 逐项记录：API 模块、对象/属性/枚举/规则、官方 URL、声明位置、正向测试、负向/边界测试、状态、备注。至少区分：Implemented+tested、Documented limitation、Needs runtime confirmation、Missing。对每个官方 API 条目都要登记；所有 L1 可表达、证据明确且在目标范围内的必需项须实现并测试；Missing 为 0。记录限制不是把它算成完整实现。`known-limitations.md` 单列不确定的 setter、文档冲突、外部模板、动态 ID、值域/平台、预处理阶段及 TypeScript 结构类型局限。
+`docs/01-L1-Schema-plan/api-coverage.md` 逐项记录：API 模块、对象/属性/枚举/规则、官方 URL、声明位置、正向测试、负向/边界测试、状态、备注。至少区分：Implemented+tested、Documented limitation、Needs runtime confirmation、Missing。对每个官方 API 条目都要登记；所有 L1 可表达、证据明确且在目标范围内的必需项须实现并测试；Missing 为 0。记录限制不是把它算成完整实现。`known-limitations.md` 单列不确定的 setter、文档冲突、外部模板、动态 ID、值域/平台、预处理阶段及 TypeScript 结构类型局限。
 
 ## 5. Phase 3 — 公共 API 与可组合性（P0）
 

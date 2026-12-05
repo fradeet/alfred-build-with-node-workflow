@@ -1,9 +1,9 @@
-import type { AlfredUI } from './config.js';
+import type { AlfredUI } from '../schema/config.js';
 import type { ContextualAlfredUI } from './inference.js';
 import type { ReferenceRegistry, ReferencedAlfredUI } from './references.js';
-import type { Component } from './components.js';
-import type { Input } from './values.js';
-import type { ExactInput } from './exact.js';
+import type { Component } from '../schema/components.js';
+import type { Input } from '../schema/values.js';
+import type { ExactInput } from '../internal/exact.js';
 import type { DiagnoseUI } from './diagnostics.js';
 
 type TemplatesOf<UI> = UI extends { templates: infer T extends Readonly<Record<string, Input<Component>>> }

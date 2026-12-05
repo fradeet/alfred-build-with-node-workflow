@@ -1,16 +1,12 @@
-/** Alfred UI Toolkit 的类型入口及可选编译期检查 helper。 */
-export { defineUI } from './strict.js';
-export type { StrictAlfredUI } from './strict.js';
-export type * from './values.js';
-export type * from './layouts.js';
-export type * from './events.js';
-export type * from './config.js';
-export type * from './components.js';
-export type * from './data.js';
-export type * from './actions.js';
-export type * from './component-spec.js';
-export type * from './inference.js';
+/** Alfred UI Toolkit 的兼容入口及可选编译期检查 helper。 */
+export { defineUI } from './context/strict.js';
+export type * from './schema/index.js';
+export type * from './context/index.js';
+
+// Preserve aliases reachable through the original declaration wildcard exports.
+export type { ConstraintProperty, ItemValue, Persistence, WithConstraints } from './schema/local.js';
+export type { StaticComponent, UnionKeys, UnionValue, UpdateSource } from './schema/components.js';
+export type { Spec, Updates } from './schema/component-spec.js';
 export type {
-  WindowTarget, ReferenceRegistry, ComponentRegistry, UIRegistry, ValueReference,
-  FunctionActionFor, JSONActionsFor, ActionFor, CheckedAction, ReferencedAlfredUI,
-} from './references.js';
+  ContextView, InstanceConstraints, InstanceParams, Native, ParamsIn, StaticView, StringParams,
+} from './context/inference.js';
