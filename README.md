@@ -29,6 +29,8 @@
 
 - [`example-try-alfred-ui`](workflow/example-try-alfred-ui)：使用 TypeScript 定义 JSON 编辑与预览界面，并构建独立 JXA 脚本，保留原生剪贴板和宽松 JSON 解析。
 
+- [`bangumi-search`](workflow/bangumi-search)：Bangumi.tv 动画搜索的 Alfred UI 窗口，TypeScript 界面加 Node.js CLI 调用开放 API，点击结果在右侧打开条目页。
+
 ## 开始使用
 
 安装 Node.js 和 pnpm（版本见根目录 `package.json` 的 `packageManager`），在仓库根目录执行：
