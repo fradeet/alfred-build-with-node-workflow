@@ -11,6 +11,20 @@ pnpm --filter <workspace-name> add -D alfred-ui-types@workspace:*
 pnpm add -D /path/to/alfred-ui-types-0.0.0.tgz
 ```
 
+## 严格类型校验要求
+
+新项目和新增配置**必须优先使用严格的 Schema 类型进行校验**。例如，完整 UI 使用 `SchemaAlfredUI`，而不是为了兼容旧代码保留的基础 `AlfredUI`；静态布局和已知 picker 选项分别使用 `ViewFor` 和 `PickerFor`。使用 `satisfies` 检查配置，并按需用 `as const` 保留字面量，不要用 `any` 或目标类型断言绕过错误。
+
+```ts
+import type { SchemaAlfredUI } from 'alfred-ui-types/schema';
+
+export const ui = {
+  window: { root: { type: 'label', text: 'Ready' } },
+} as const satisfies SchemaAlfredUI;
+```
+
+基础 `AlfredUI` 和旧根入口保留用于兼容已有代码；它们的存在不应作为新配置放弃严格 Schema 校验的理由。迁移旧代码时，应改用严格类型并修复暴露的问题。需要进一步检查模板和组件引用时，可使用下文的 `defineUI` 或 `StrictAlfredUI`。这些检查均发生在编译期，仍受下文静态检查边界限制。
+
 ## Level 1 独立 Schema
 
 从 `alfred-ui-types/schema` 使用 `import type`。可以独立检查组件、事件、动作及脚本输出，再组合成 `ui.json`。下例的 `status` 由调用方决定，Schema 允许引用在当前文档中未声明的 ID。
