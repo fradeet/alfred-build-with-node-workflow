@@ -97,6 +97,30 @@ test('compiler errors identify the field, path and reason without asking for ano
         source: "defineUI({ window: { root: { type: 'picker', items: [], selected: 'apple' } } });",
         field: 'selected:', path: 'window.root.selected', reason: 'Selection is not an initial picker option',
       },
+      {
+        source: "defineUI({ templates: { toggle: { type: 'checkbox', checked: '{param:on}' } }, window: { root: { type: 'template', src: 'toggle', params: { on: { bad: true } } } } });",
+        field: "src: 'toggle'", path: 'window.root.src', reason: 'Unknown or invalid template',
+      },
+      {
+        source: "defineUI.withContract<{ variables: { flag: string } }>()({ window: { root: {}, blur: '{var:flag}' } });",
+        field: 'blur:', path: 'window.blur', reason: 'Resolved value does not match',
+      },
+      {
+        source: "defineUI.withContract<{ variables: { bad: number } }>()({ window: { root: { type: 'dataview', data: { src: [] }, cell: { root: { type: 'label', id: 'title' }, selected: '{var:bad}' } } } });",
+        field: 'selected:', path: 'window.root.cell.selected', reason: 'Invalid cell binding path or value',
+      },
+      {
+        source: "defineActions<StateOf<{ window: { root: { type: 'dataview'; id: 'list'; data: { src: readonly [] } } } }, { variables: { bad: number }; rows: { list: { uid: string; category: string } } }>>()({ update: { ids: { list: { data: { modify: { insert: { src: ['{var:bad}'] } } } } } } });",
+        field: "'{var:bad}'", path: 'update.ids.list.data.modify.insert.src.0', reason: 'Row does not match its contract',
+      },
+      {
+        source: "defineActions<StateOf<{ window: { root: { type: 'picker'; id: 'p'; items: readonly [{ value: 'a' }] } } }>>()({ update: { ids: { p: { selected: 'missing' } } } });",
+        field: 'selected:', path: 'update.ids.p.selected', reason: 'Selection is not a post-update picker option',
+      },
+      {
+        source: "defineActions<StateOf<{ window: { root: {} } }, { variables: { foo: string } }>>()({ pulse: { args: ['prefix-{var:foo}'] } });",
+        field: "'prefix-{var:foo}'", path: 'pulse.args.0', reason: 'unavailable processing stage',
+      },
     ];
     writeFileSync(join(directory, 'probe.mts'), ["import { defineUI, defineActions, type StateOf } from 'alfred-ui-types';", ...cases.map(value => value.source)].join('\n'));
     writeFileSync(join(directory, 'tsconfig.json'), JSON.stringify({

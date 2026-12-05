@@ -30,9 +30,11 @@ type WindowRegistry<W> = W extends { id: infer ID } ? { [K in StaticID<ID>]: Win
 type IsUnion<T, Whole = T> = T extends unknown ? [Whole] extends [T] ? false : true : never;
 type Entry<N> = N extends { id: infer ID } ? [StaticID<ID>] extends [never] ? {}
   : true extends IsUnion<StaticID<ID>> ? {} : { [K in StaticID<ID>]: N } : {};
-type ChildRegistry<A, D extends readonly unknown[]> = A extends readonly unknown[]
-  ? number extends A['length'] ? {} : A extends readonly [infer H, ...infer R]
-    ? Merge<GuaranteedRegistry<H, D>, ChildRegistry<R, D>> : {} : {};
+/** Disjoint IDs can intersect directly; only a collision needs the later-entry override. */
+type AppendRegistry<R, Next> = [Extract<keyof R, keyof Next>] extends [never] ? R & Next : Merge<R, Next>;
+type ChildRegistry<A, D extends readonly unknown[], R = {}> = A extends readonly unknown[]
+  ? number extends A['length'] ? R : A extends readonly [infer H, ...infer Rest]
+    ? ChildRegistry<Rest, D, AppendRegistry<R, GuaranteedRegistry<H, D>>> : R : R;
 type BranchRegistry<N, D extends readonly unknown[]> = N extends object
   ? Merge<Entry<N>, ChildRegistry<Field<N, 'components', []>, [...D, 0]>> : {};
 type CommonRegistry<R, Keys extends keyof R = keyof R> = { [K in Keys]: R[K] };

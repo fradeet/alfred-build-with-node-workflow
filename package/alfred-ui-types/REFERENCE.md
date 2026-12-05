@@ -90,3 +90,13 @@ DataView.selected 的行对象依据官方 Actions 中 basket_list.selected.name
 - update.components 复用布局约束规则，按合并后的有效父布局检查；新 layout 在本次更新阶段处理，旧布局中的占位符不会因后来变量赋值而重新解析。
 
 同日补充回归见 `test/validation-boundaries.ts`：部分动态函数映射及数组逐项检查已知函数能力；动态 finish 在最后执行阶段先校验引用，再保留结果不确定性；picker 的确定空集合保留 never，不再与未解析选项混为 string。字段诊断测试同时覆盖这三类错误。
+
+再次补充的七类边界见 `test/review-validation.ts`：
+
+- 同级 ID 收集、重复检测、Registry 收集及组件编辑采用累积遍历；不冲突的 Registry 条目直接组合，避免深层 Merge 链。100 个同级组件覆盖创建、查询、更新、删除和重复 ID 检查，嵌套分析边界不变。
+- cell.init / selected 先区分占位符与内联 patch；严格入口解析已知占位符再验证绑定，普通入口保留开放边界。变量和 fileraw 的替换结果不再次处理。
+- 通用输入检查先确认容器种类和必填键，再检查内部值；模板参数不能用对象或数组绕过标量属性约束。变量赋值按局部 patch 检查。
+- 契约校验覆盖 window 及顶层预处理字段；原始变量配置和未实例化模板保持各自处理阶段。
+- 完整行占位符在初始数据、整体更新、增量插入和替换中校验引用、业务字段及绑定路径。
+- picker 更新 selected 时采用本次 items 或原有绑定；可选 items 兼顾省略 patch 的结果。
+- 初始 Pulse 和 JSON Pulse 更新复用参数阶段检查，禁止 getter 和复合变量文本；错误投影保留具体字段路径。

@@ -38,10 +38,12 @@ export type PickerChoices<C, N> = N extends { items: infer A }
 type PickerReadContext<C> = C extends UIState ? Merge<C, {
   variables: C['contract'] extends { variables: infer V extends object } ? V : Readonly<Record<string, unknown>>;
 }> : C extends { state: infer S extends UIState } ? Merge<C, { state: PickerReadContext<S> }> : C;
+/** Internal projection for options already bound before the current command. */
+export type BoundPickerChoices<C, N> = PickerChoices<PickerReadContext<C>, N>;
 /** Context-dependent getter values, retaining complete protocol capabilities. */
 export type GettersOf<C, Node> = Kind<Node> extends 'dataview' ? { selected: RowFor<C, Node> | null }
   : Kind<Node> extends 'picker' ? { selected: { text: string; value:
-    Contract<C> extends { closedPickers: true } ? PickerChoices<PickerReadContext<C>, Node> : string } }
+    Contract<C> extends { closedPickers: true } ? BoundPickerChoices<C, Node> : string } }
   : Kind<Node> extends infer K extends ComponentKind ? ComponentGettersFor<K> : never;
 type Self<C> = C extends { self: infer N } ? N : never;
 type Getter<C, Ref extends string> = Ref extends `self.${infer P}` ? At<GettersOf<C, Self<C>>, P> : {

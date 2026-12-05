@@ -6,7 +6,8 @@ import type { Layout } from './layouts.js';
 import type { Field, Merge, TypeIssue, IssuePath, StaticID, ContainsNever } from './model.js';
 import type { NormalizeTree, TreeIDs, Duplicates, TreeUncertainty } from './tree.js';
 import type { ResolveInput, ScriptArgumentsOf, ResolveBoolean, InputContext } from './placeholders.js';
-import type { CheckInput, CheckNode, CheckUpdate, FunctionCheck } from './validation.js';
+import type { CheckInput, CheckNode, CheckUpdate, FunctionCheck, CheckPulse } from './validation.js';
+import type { PulseUpdate } from './config.js';
 import type { ActionContext } from './placeholders.js';
 import type { ExactInput } from './exact.js';
 
@@ -39,11 +40,10 @@ type Updated<Old, Patch> = PatchMerge<Old, Patch> extends infer N
   ? Patch extends { data: infer Data } ? Merge<N, { data: UpdatedData<Field<Old, 'data'>, Data> }> : N : never;
 /** Shared only with update validation; not part of the package's public API. */
 export type { LayoutOf, LayoutValid, Updated };
-type WalkChildren<S extends UIState, A, M, Op, Retain, D extends readonly unknown[]> =
+type WalkChildren<S extends UIState, A, M, Op, Retain, D extends readonly unknown[], Result extends readonly unknown[] = readonly []> =
   A extends readonly [infer H, ...infer R] ? Edit<S, H, M, Op, Retain, D> extends infer N
-    ? [N] extends [never] ? WalkChildren<S, R, M, Op, Retain, D>
-      : readonly [N, ...Extract<WalkChildren<S, R, M, Op, Retain, D>, readonly unknown[]>] : never
-  : A extends readonly unknown[] ? number extends A['length'] ? readonly Edit<S, A[number], M, Op, Retain, D>[] : readonly [] : A;
+    ? WalkChildren<S, R, M, Op, Retain, D, [N] extends [never] ? Result : readonly [...Result, N]> : never
+  : A extends readonly unknown[] ? number extends A['length'] ? readonly [...Result, ...Edit<S, A[number], M, Op, Retain, D>[]] : Result : A;
 type Walk<S extends UIState, C, M, Op, Retain, D extends readonly unknown[]> = C extends object
   ? { [K in keyof C]: K extends 'components' ? WalkChildren<S, C[K], M, Op, Retain, [...D, 0]> : C[K] } : C;
 type Edit<S extends UIState, C, M, Op, Retain = true, D extends readonly unknown[] = []> =
@@ -122,7 +122,7 @@ type RemoveIDs<S extends UIState, ID> = ID extends unknown ? { remove: { ids: ID
     : UncertainState<S, 'external target tree'>
   : Error<'remove.ids', 'Unknown component ID'> : never;
 type VariableStep<S extends UIState, J> = J extends { variables: infer V extends object }
-  ? V extends CheckInput<V, Field<S['contract'], 'variables', unknown>, S, StateStage<S>, 'variables'>
+  ? V extends CheckInput<V, Partial<Field<S['contract'], 'variables', unknown>>, S, StateStage<S>, 'variables'>
     ? S['contract'] extends { variables: object }
       ? Exclude<keyof V, keyof S['variables']> extends never
         ? Merge<S, { readonly variables: Merge<S['variables'], ResolveInput<S, V, StateStage<S>>> }>
@@ -234,6 +234,7 @@ type Steps<S, J, Ops extends readonly unknown[]> = Ops extends readonly [infer H
 type Run<S extends UIState, J> = Steps<S, J,
   ['variables', 'remove', 'insert', 'update', 'replace', 'sheet', 'opendialog', 'functions', 'popupmenu', 'finish']>;
 type Payload<S extends UIState, J> = { [K in keyof J]: K extends 'insert' | 'replace' | 'update' | 'sheet' | 'variables' | 'finish' ? J[K]
+  : K extends 'pulse' ? CheckPulse<J[K], S, PulseUpdate>
   : K extends 'opendialog' ? J[K] extends object ? { [F in keyof J[K]]: F extends 'action' ? J[K][F]
     : CheckInput<J[K][F], unknown, S, 'json', `opendialog.${Extract<F, string>}`> } : J[K]
   : CheckInput<J[K], unknown, S, 'json', Extract<K, string>> };
@@ -243,7 +244,8 @@ type OptionalTargets<J> = { [K in keyof J]: K extends 'remove' | 'insert' | 'upd
 /** Internal result retains diagnostics. ApplyJSONActions exposes never for an invalid transition. */
 export type TransitionResult<S extends UIState, J> = [S] extends [never] ? Error<'commands', 'Cannot operate on an invalid state'> : S extends unknown
   ? S['phase'] extends 'active' ? J extends JSONActions ? J extends ExactInput<J, JSONActions>
-    ? [OptionalKeys<J> | OptionalTargets<J>] extends [never] ? J extends Payload<S, J> ? Run<S, J> : Error<'commands', 'Invalid placeholder processing stage'>
+    ? [OptionalKeys<J> | OptionalTargets<J>] extends [never] ? J extends Payload<S, J> ? Run<S, J>
+      : Error<'commands', 'Invalid placeholder processing stage'> & { readonly expected: Payload<S, J> }
       : Merge<UncertainState<S, 'optional command effects'>, { readonly phase: 'unknown' }>
     : Error<'commands', 'Unknown command or property'> : Error<'commands', 'Invalid JSON Actions'>
   : Error<'commands', 'UI is finished or its lifecycle is unknown'> : never;

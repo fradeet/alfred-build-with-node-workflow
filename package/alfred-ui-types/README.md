@@ -313,11 +313,11 @@ type Checked = ValueOf<S0, '{value:remember.checked}'>; // boolean
 
 nullable getter 先验证非空部分的属性路径；不存在的路径得到 `never`，合法路径才保留对应的 null / undefined。对象中包含点号的原始键仍优先于嵌套路径。
 
-`withContract()` 会拒绝 `{var:mode}` 填入 `checked`，也会拒绝 Pulse 参数中的 getter、复合变量文本。`references`、`rows`、`files`、`constants`、`scripts` 和 `finish` 可按需要补充契约。这里只声明静态承诺，不读取文件或解析输入。
+`withContract()` 会拒绝 `{var:mode}` 填入 `checked`，也按协议类型检查 window、log、debug、iconpath、colours 等预处理属性。初始 Pulse 和 JSON Pulse 更新的参数均拒绝 getter、复合变量文本，允许普通文本和完整变量占位符。`references`、`rows`、`files`、`constants`、`scripts` 和 `finish` 可按需要补充契约。这里只声明静态承诺，不读取文件或解析输入。
 
 ## 模板与 DataView 的值契约
 
-`TemplateParameters<T>` 保留原来的名称投影；`TypedTemplateParameters<T, Templates>` 根据完整替换位置推导值类型。同名参数的约束取交集，冲突时得到 `never`；复合文本接受 JSON 值。提供模板表时可以推导参数转发，最多分析 20 层。`defineUI()` 另会检查已实例化模板的实际展开结果，拒绝循环实例和错误的替换值。
+`TemplateParameters<T>` 保留原来的名称投影；`TypedTemplateParameters<T, Templates>` 根据完整替换位置推导值类型。同名参数的约束取交集，冲突时得到 `never`；复合文本接受 JSON 值。提供模板表时可以推导参数转发，最多分析 20 层。`defineUI()` 另会检查已实例化模板的实际展开结果，拒绝循环实例和错误的替换值，包括用对象或数组替换标量属性、对象缺少必填字段。
 
 ```ts
 import type {
@@ -345,6 +345,8 @@ const reference: DataReference<Row> = '{data:category}';
 绑定字段可省略；业务契约的必填字段保持必填，`uid` 不会被无条件强制要求。`BindingPaths` 使用更新投影而非 getter，并支持 `title.constraints.size.width` 等路径；该投影仍受原生 setter 证据范围限制。
 
 `UIContract.rows` 按 DataView ID 声明业务行字段。严格契约入口检查初始数据、filter、增量插入/替换、cell.init / selected 和单元格事件；`BasicDataFilterFor<Row>`、`DataModifyFor<Row>` 也可独立使用。单元格 ID 不进入窗口 Registry。selected 数据保留 `null`，不凭初始数据或 allowempty 推断选择永远存在。UID 集合保持开放，不把初始 UID 当作永久枚举。
+
+cell.init / selected 和完整数据行均可使用占位符。契约入口先解析已知值，再检查绑定路径、字段类型和业务必填字段；未知的开放输入仍可保留。变量或 fileraw 返回的对象不会再次处理内部字符串。普通 `defineUI()` 保留未解析样式和数据行占位符的开放边界。
 
 ## 组件树状态迁移
 
@@ -387,10 +389,13 @@ const finishWithNewField = defineActions<S0>()({
 - update 按组件能力检查，替换 components 时按照 patch 生效后的父布局检查子约束，包括同时修改 layout、可选 layout 和已知动态子数组。后续操作能看到布局、组件树及 picker 选项的变化；不把所有对象更新宣称为原生深合并。DataView 增量更新保留可能数据行的保守联合。
 - 同一映射同时操作父节点和后代会被拒绝，避免猜测未规定的映射内部顺序。不同命令之间仍遵循官方阶段顺序。
 - picker 在能够确定预处理后的选项集合时检查 selected，未解析的选项不会成为原始占位符文本枚举。`items: []` 是确定的空集合，会拒绝字面量 selected。`closedPickers: true` 可收窄选择值，空集合的选择值为 never；启用后必须让所有选项修改经过状态迁移，选项不确定时 getter 保留 string。选项中的变量按契约允许的值保守推导，后续变量赋值不会被当作已经重新绑定了旧选项。
+- picker 更新 selected 时检查本次生效的选项；同时更新 items 时使用新选项，未提供 items 时使用旧绑定。可选 items patch 同时检查保留旧选项的可能性。
 - sheet 在独立表中记录，`SheetRegistryOf` 查询其局部 Registry；关闭未知 sheet 会报错。它的 ID 不自动成为主树目标。
 - `InsertRegistry<State, Command>`、`RemoveRegistry<State, ID>`、`ReplaceRegistry<State, ID, Component, Retain>` 是迁移后的 Registry 投影，输入需要完整 State。
 
 `defineActions()` 只返回原对象，不重排键、不冻结、不执行命令。纯类型 `ApplyJSONActions` 对非法迁移返回 `never`；helper 将错误定位到字段。现有 `JSONActionsFor<Registry>` 继续提供快照检查。
+
+同级组件通过累积遍历检查 ID、收集 Registry 和应用迁移，不逐个增加树深度。回归覆盖 100 个同级组件的创建、更新、删除和重复 ID 检查；嵌套树分析仍保留 20 层边界。
 
 ## 脚本、未知状态与可选诊断
 

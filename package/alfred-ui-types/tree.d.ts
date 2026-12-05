@@ -31,14 +31,14 @@ export type NormalizeTree<C, T = {}, F = {}, Seen extends readonly unknown[] = [
   : C extends object ? { [K in keyof C]: K extends 'components' ? C[K] extends readonly unknown[]
     ? NormalizeArray<C[K], T, F, Seen, [...D, 0]> : UnknownTree : C[K] } : UnknownTree;
 
-type ChildrenIDs<C, D extends readonly unknown[]> = C extends readonly unknown[] ? number extends C['length'] ? []
+type ChildrenIDs<C, D extends readonly unknown[], IDs extends readonly unknown[] = []> = C extends readonly unknown[] ? number extends C['length'] ? IDs
   : C extends readonly [infer H, ...infer R]
-  ? [...TreeIDs<H, D>, ...ChildrenIDs<R, D>] : [] : [];
+  ? ChildrenIDs<R, D, [...IDs, ...TreeIDs<H, D>]> : IDs : IDs;
 export type TreeIDs<C, D extends readonly unknown[] = []> = D['length'] extends 20 ? []
   : C extends object ? [...(C extends { id: infer ID } ? [StaticID<ID>] extends [never] ? [] : [StaticID<ID>] : []),
     ...ChildrenIDs<Field<C, 'components', []>, [...D, 0]>] : [];
-export type Duplicates<IDs extends readonly unknown[], Seen = never> = IDs extends readonly [infer H, ...infer R]
-  ? Extract<H, Seen> | Duplicates<R, Seen | H> : never;
+export type Duplicates<IDs extends readonly unknown[], Seen = never, Found = never> = IDs extends readonly [infer H, ...infer R]
+  ? Duplicates<R, Seen | H, Found | Extract<H, Seen>> : Found;
 export type TreeUncertainty<C, D extends readonly unknown[] = []> = D['length'] extends 20 ? 'depth'
   : C extends UnknownTree ? 'structure' : C extends { type: 'file' | 'template' } ? 'external component'
   : C extends { type: infer K extends string } ? string extends K ? 'component kind'
