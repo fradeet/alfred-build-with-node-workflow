@@ -32,14 +32,16 @@ for (const ext of ['mts', 'cts']) {
   cpSync(join(tests, `import.${ext}`), join(directory, `legacy.${ext}`));
   cpSync(join(tests, 'schema/entry.ts'), join(directory, `entries.${ext}`));
 }
-const schemaFixtures = ['local', 'official', 'protocol', 'query', 'enums'];
+const schemaFixtures = ['local', 'official', 'protocol', 'query', 'enums', 'dynamic'];
 for (const name of schemaFixtures) {
   cpSync(join(tests, `schema/${name}.ts`), join(directory, `${name}.ts`));
 }
 for (const depth of depths) {
-  const name = `depth-${depth}`;
-  writeFileSync(join(directory, name + '.ts'), depthFixture(depth));
-  schemaFixtures.push(name);
+  for (const dynamic of [false, true]) {
+    const name = dynamic ? `dynamic-depth-${depth}` : `depth-${depth}`;
+    writeFileSync(join(directory, name + '.ts'), depthFixture(depth, { dynamic }));
+    schemaFixtures.push(name);
+  }
 }
 writeFileSync(join(directory, 'invalid-depth.ts'), invalidDepthFixture());
 schemaFixtures.push('invalid-depth');

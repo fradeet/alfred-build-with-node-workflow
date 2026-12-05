@@ -13,7 +13,15 @@ const { compilerOptions } = JSON.parse(readFileSync(join(packageDir, 'tsconfig.j
 const require = createRequire(import.meta.url);
 const compiler = process.env.ALFRED_UI_TEST_TSC ?? join(dirname(require.resolve('typescript/package.json')), 'bin/tsc');
 
-test('Schema compares nested views and reports invalid placement at the depth boundary', () => {
+function dynamicBorderFixture(child) {
+  return `import type { SchemaAlfredUI } from 'alfred-ui-types/schema';
+export const ui = { window: { root: { type: '{var:kind}', components: [
+  { layout: 'border', components: [${child}] },
+] } } } as const satisfies SchemaAlfredUI;
+`;
+}
+
+test('Schema checks depth boundaries and reports missing placement beneath a dynamic kind', () => {
   const directory = mkdtempSync(join(tmpdir(), 'alfred-ui-schema-depth-'));
   try {
     mkdirSync(join(directory, 'node_modules'));
@@ -24,11 +32,13 @@ test('Schema compares nested views and reports invalid placement at the depth bo
       return spawnSync(process.execPath, [compiler, '-p', config, '--pretty', 'false'], { encoding: 'utf8' });
     };
 
-    const files = depths.map(depth => {
-      const name = `depth-${depth}.ts`;
-      writeFileSync(join(directory, name), depthFixture(depth));
+    const files = depths.flatMap(depth => [false, true].map(dynamic => {
+      const name = dynamic ? `dynamic-depth-${depth}.ts` : `depth-${depth}.ts`;
+      writeFileSync(join(directory, name), depthFixture(depth, { dynamic }));
       return name;
-    });
+    }));
+    writeFileSync(join(directory, 'fixed.ts'), dynamicBorderFixture("{ type: 'button', constraints: { region: 'top' } }"));
+    files.push('fixed.ts');
     const positive = compile(files);
     assert.equal(positive.status, 0, positive.error?.message ?? (positive.stdout + positive.stderr));
 
@@ -42,6 +52,13 @@ test('Schema compares nested views and reports invalid placement at the depth bo
     assert.match(border, /constraints.*missing|ChildConstraints<"border">/);
     assert.match(flex, /grid|ChildConstraints<"flex">/);
     assert.doesNotMatch(negative.stdout, /TS2321|TS2589|TS2590/);
+
+    writeFileSync(join(directory, 'original.ts'), dynamicBorderFixture("{ type: 'button' }"));
+    const original = compile(['original.ts']);
+    assert.ok(original.status === 1 || original.status === 2, original.error?.message ?? (original.stdout + original.stderr));
+    const diagnostic = [...original.stdout.matchAll(/original\.ts\((\d+),\d+\): error TS(\d+):/g)];
+    assert.deepEqual(diagnostic.map(error => [error[1], error[2]]), [['3', '2322']], original.stdout);
+    assert.match(original.stdout, /Property 'constraints' is missing[^\n]+button[^\n]+ChildConstraints<"border">/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

@@ -32,18 +32,25 @@ type DynamicView<Depth extends readonly unknown[]> = Omit<ViewBase, 'components'
   components?: Input<readonly Input<ComponentAt<[...Depth, 0]>>[]>;
 };
 // 检查根下前 16 条父子路径。在边界上保留完整 View 协议，停止展开布局关联。
-type ViewAt<Depth extends readonly unknown[]> = Depth['length'] extends 16
+type LayoutCheckDepth = 16;
+type ViewAt<Depth extends readonly unknown[]> = Depth['length'] extends LayoutCheckDepth
   ? View : StaticView<Layout, Depth> | DynamicView<Depth>;
 type NativeControl = Exclude<Component, { type?: 'view' } | FileComponent | TemplateComponent | DynamicComponent>;
-type UnresolvedComponent = FileComponent | TemplateComponent | DynamicComponent;
+/** 种类未知时仍可检查显式内联子树，但不能根据包装层推断子组件的布局约束。 */
+interface SchemaDynamicComponent<Child> extends Omit<DynamicComponent, 'components'> {
+  components?: Input<readonly Input<Child>[]>;
+}
+type UnresolvedComponent<Depth extends readonly unknown[]> =
+  FileComponent | TemplateComponent | SchemaDynamicComponent<Depth['length'] extends LayoutCheckDepth
+    ? Component : ComponentAt<[...Depth, 0]>>;
 /** 未展开的子组件可能自带 constraints；显式覆盖仍须匹配父布局。 */
-type UnresolvedChild<L extends Layout> = UnresolvedComponent & {
+type UnresolvedChild<L extends Layout, Depth extends readonly unknown[]> = UnresolvedComponent<Depth> & {
   constraints?: Input<ChildConstraints<L>>;
 };
 type LayoutChild<L extends Layout, Depth extends readonly unknown[]> = L extends 'border' | 'flex'
-  ? ((NativeControl | ViewAt<Depth>) & ConstraintProperty<L>) | UnresolvedChild<L>
+  ? ((NativeControl | ViewAt<Depth>) & ConstraintProperty<L>) | UnresolvedChild<L, Depth>
   : ComponentAt<Depth>;
-type ComponentAt<Depth extends readonly unknown[]> = NativeControl | ViewAt<Depth> | UnresolvedComponent;
+type ComponentAt<Depth extends readonly unknown[]> = NativeControl | UnresolvedComponent<Depth> | ViewAt<Depth>;
 
 /** 检查内联 view 根下前 16 层的布局关联；更深处继续按基础协议检查。 */
 export type SchemaComponent = ComponentAt<[]>;
