@@ -4,12 +4,14 @@ import type { UIState, StateOf, RegistryOf } from './state.js';
 import type { ProcessingStage, ActionContext, ResolveInput, ScriptArgumentsOf, InputContext, PickerChoices, BoundPickerChoices } from './placeholders.js';
 import type { Field, Kind, Merge, TypeIssue, IsIssue, Join, StaticID, NativeShape, ContainsNever } from './model.js';
 import type { AlfredUI, Window, Pulse } from './config.js';
+import type { Component } from './components.js';
+import type { MenuItem } from './events.js';
 import type { NormalizeTree, Duplicates, TreeIDs } from './tree.js';
 import type { PreprocessingText, JSONValue } from './values.js';
 import type { DataRowFor, BindingPatchFor, BindingPaths, CellRegistry } from './data-inference.js';
 import type { ExactInput } from './exact.js';
 import type { TransitionResult, LayoutOf, LayoutValid, Updated } from './transitions.js';
-import type { JSONActions } from './actions.js';
+import type { JSONActions, PopupMenuCommand } from './actions.js';
 import type { Action } from './actions.js';
 import type { ActionFor } from './references.js';
 import type { FunctionActionFor } from './references.js';
@@ -24,6 +26,10 @@ type Shallow<T> = T extends object ? { [K in keyof T]: unknown } : never;
 type Container<E, Array extends boolean> = unknown extends E ? unknown
   : Array extends true ? Shallow<Extract<ObjectShape<E>, readonly unknown[]>>
     : Shallow<Exclude<Extract<ObjectShape<E>, object>, readonly unknown[]>>;
+/** Non-object alternatives must not erase a known property type in an object union. */
+type PropertyShape<E, K extends PropertyKey> = unknown extends E ? unknown
+  : Field<Exclude<Extract<ObjectShape<E>, object>, readonly unknown[]>, K, never> extends infer Value
+    ? [Value] extends [never] ? unknown : Value : never;
 type Placeholder = 'var' | 'value' | 'data' | 'const' | 'file' | 'fileraw' | 'param';
 type Resolved<V, E, C, Stage extends ProcessingStage, P extends string> = ResolveInput<Context<C>, V, Stage> extends infer R
   ? [R] extends [never] ? TypeIssue<P, 'Unknown placeholder, invalid getter, or unavailable processing stage'>
@@ -35,7 +41,7 @@ export type CheckInput<V, E, C, Stage extends ProcessingStage, P extends string,
     : V extends Raw<E> ? V : TypeIssue<P, 'Value does not match the property type'>
   : V extends readonly unknown[] ? V extends Container<E, true> ? { [K in keyof V]: CheckInput<V[K], ItemShape<E>,
     C, Stage, Join<P, Extract<K, string | number>>, [...D, 0], Strict> } : TypeIssue<P, 'Array does not match the property type'>
-  : V extends object ? V extends Container<E, false> ? { [K in keyof V]: CheckInput<V[K], Field<ObjectShape<E>, K, unknown>, C, Stage,
+  : V extends object ? V extends Container<E, false> ? { [K in keyof V]: CheckInput<V[K], PropertyShape<E, K>, C, Stage,
     Join<P, Extract<K, string | number>>, [...D, 0], Strict> } : TypeIssue<P, 'Object does not match the property type'>
   : V extends Raw<E> ? V : TypeIssue<P, 'Value does not match the property type'>;
 
@@ -43,7 +49,8 @@ export type CheckInput<V, E, C, Stage extends ProcessingStage, P extends string,
 type NativeExact<V, R, E, P extends string, Message extends string> =
   true extends ContainsNever<R> ? TypeIssue<P, 'Unknown placeholder, invalid getter, or unavailable processing stage'>
     : unknown extends R ? V : [R] extends [ExactInput<R, NativeShape<E>>] ? V : TypeIssue<P, Message>;
-type ResolvedExact<V, E, S extends UIState, P extends string, Message extends string> = ResolveInput<Context<S>, V, 'initial'> extends infer R
+/** Internal shared exact check for a complete substitution, preserving native returned strings. */
+export type ResolvedExact<V, E, S extends UIState, P extends string, Message extends string, Stage extends ProcessingStage = 'initial'> = ResolveInput<Context<S>, V, Stage> extends infer R
   ? NativeExact<V, R, E, P, Message> : never;
 
 /** Initial variables contain raw JSON. Placeholder-looking strings remain literal data. */
@@ -88,7 +95,7 @@ type CheckAction<A, C, P extends string, D extends readonly unknown[], Strict ex
     : A extends object ? (Strict extends true ? ScriptCheck<A, Captured<C, A>> & FunctionCheck<A, C, P> : unknown) & { [K in keyof A]: K extends 'variables'
       ? VariablesCheck<A[K], C, Join<P, K>, D, Strict>
       : K extends 'args' ? CheckInput<A[K], unknown, Captured<C, A>, Stage<C>, Join<P, K>, D, Strict>
-      : K extends 'async' ? CheckInput<A[K], boolean, C, 'initial', Join<P, K>, D, Strict>
+      : K extends 'async' | 'flattenarrayargs' ? CheckInput<A[K], boolean, C, 'initial', Join<P, K>, D, Strict>
       : K extends 'src' ? A extends { type: 'json' } ? CheckJSON<A[K], Captured<C, A>, Join<P, K>, D, Strict>
         : CheckInput<A[K], unknown, C, Stage<C>, Join<P, K>, D, Strict> : A[K] }
     : A extends string ? Strict extends true ? CheckInput<A, DynamicActionShape<C>, C, Stage<C>, P, D, Strict> : A : A;
@@ -103,10 +110,19 @@ type CheckJSON<J, C, P extends string, D extends readonly unknown[], Strict exte
 type CheckEvents<E, C, P extends string, D extends readonly unknown[], Strict extends boolean> = E extends readonly unknown[]
   ? { [K in keyof E]: CheckEvents<E[K], C, Join<P, Extract<K, string | number>>, D, Strict> }
   : E extends object ? { [K in keyof E]: K extends 'action' ? CheckAction<E[K], C, Join<P, K>, [...D, 0], Strict> : E[K] } : E;
-type CheckMenu<M, C, P extends string, D extends readonly unknown[], Strict extends boolean> = D['length'] extends 20 ? M
-  : M extends readonly unknown[] ? { [K in keyof M]: CheckMenu<M[K], C, Join<P, Extract<K, string | number>>, [...D, 0], Strict> }
+type CheckMenu<M, C, P extends string, D extends readonly unknown[], Strict extends boolean, Stage extends ProcessingStage = 'initial'> = D['length'] extends 20 ? M
+  : M extends readonly unknown[] ? { [K in keyof M]: CheckMenu<M[K], C, Join<P, Extract<K, string | number>>, [...D, 0], Strict, Stage> }
   : M extends object ? { [K in keyof M]: K extends 'action' ? CheckAction<M[K], C, Join<P, K>, [...D, 0], Strict>
-    : K extends 'submenu' ? CheckMenu<M[K], C, Join<P, K>, [...D, 0], Strict> : M[K] } : M;
+    : K extends 'submenu' ? CheckMenu<M[K], C, Join<P, K>, [...D, 0], Strict, Stage>
+    : CheckInput<M[K], Field<MenuItem, K, unknown>, C, Stage, Join<P, Extract<K, string>>, D, Strict> }
+  : CheckInput<M, MenuItem | readonly MenuItem[], C, Stage, P, D, Strict>;
+type PopupContext<S extends UIState, P> = ActionContext<S, Field<RegistryOf<S>,
+  Extract<ResolveInput<InputContext<S>, Field<P, 'src', never>, 'json'>, PropertyKey>, never>>;
+/** Menu properties are constructed now; menu callbacks run later in their event context. */
+export type CheckPopup<P, S extends UIState, E = PopupMenuCommand> = P extends object ? {
+  [K in keyof P]: K extends 'menu' ? CheckMenu<P[K], PopupContext<S, P>, 'popupmenu.menu', [], true, 'json'>
+    : CheckInput<P[K], Field<E, K, unknown>, S, 'json', Join<'popupmenu', Extract<K, string>>>
+} : CheckInput<P, E, S, 'json', 'popupmenu'>;
 type PickerSelected<N, V, S extends UIState, P extends string, Stage extends ProcessingStage = 'initial', Choices = PickerChoices<S, N>> = CheckInput<V, string, S, Stage, P>
   & (ResolveInput<InputContext<S>, V, Stage> extends infer R ? unknown extends R ? V
     : string extends R ? V : [R] extends [Choices] ? V
@@ -220,8 +236,17 @@ export type CheckPulse<V, S extends UIState, E = Pulse> = V extends object ? {
   [K in keyof V]: CheckInput<V[K], K extends 'args' ? unknown : Field<E, K, unknown>, S,
     K extends 'args' ? 'pulse' : 'initial', Join<'pulse', Extract<K, string>>>
 } : CheckInput<V, E, S, 'initial', 'pulse'>;
+/** Component files preserve handler processing stages instead of eagerly resolving their bodies. */
+type RootInput<V, S extends UIState, D extends readonly unknown[] = []> = D['length'] extends 20 ? V
+  : V extends `{file:${infer Path}}` ? Path extends keyof Field<S['contract'], 'files'>
+    ? Field<S['contract'], 'files'>[Path] extends infer Source
+      ? Source extends string ? [Source] extends [RootInput<Source, S, [...D, 0]>] ? V : TypeIssue<'window.root', 'Invalid component root substitution'>
+        : [Source] extends [ExactInput<Source, Component>] ? V : TypeIssue<'window.root', 'Invalid component root substitution'> : never
+    : CheckInput<V, Component, S, 'initial', 'window.root'>
+  : CheckInput<V, Component, S, 'initial', 'window.root'>;
 type CheckWindow<W, S extends UIState> = W extends object ? {
-  [K in keyof W]: K extends 'root' ? W[K] : CheckInput<W[K], Field<Window, K, unknown>, S, 'initial', Join<'window', Extract<K, string>>>
+  [K in keyof W]: K extends 'root' ? W[K] extends string ? RootInput<W[K], S> : W[K]
+    : CheckInput<W[K], Field<Window, K, unknown>, S, 'initial', Join<'window', Extract<K, string>>>
 } : CheckInput<W, Window, S, 'initial', 'window'>;
 /** Raw variable settings and uninstantiated templates retain their own processing boundaries. */
 type ConfigurationCheck<UI, S extends UIState> = {

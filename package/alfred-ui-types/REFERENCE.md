@@ -100,3 +100,12 @@ DataView.selected 的行对象依据官方 Actions 中 basket_list.selected.name
 - 完整行占位符在初始数据、整体更新、增量插入和替换中校验引用、业务字段及绑定路径。
 - picker 更新 selected 时采用本次 items 或原有绑定；可选 items 兼顾省略 patch 的结果。
 - 初始 Pulse 和 JSON Pulse 更新复用参数阶段检查，禁止 getter 和复合变量文本；错误投影保留具体字段路径。
+
+动作契约补充回归见 `test/review-actions.ts`：
+
+- 动态映射先验证目标、已知兄弟条目及完整占位符引用，再丢弃结构确定性；完整命令字符串不再误入可选 ids 的回退路径。已知文件按字段与回调各自的阶段验证，变量返回的对象不重复预处理。
+- 普通命令使用对应协议字段检查替换值；对象/数组联合类型查找字段时，其他分支不再把已知属性类型扩大为 unknown。
+- 完整组件根占位符先检查协议兼容性，组件文件中的事件不做构建期 getter 求值。
+- popupmenu 的菜单属性使用命令阶段，action 和子菜单 action 使用事件上下文，并在前序结构命令之后检查。
+- multiselect 先解析布尔值再推导字符串或字符串数组；不确定时保留两种可能。依据 [OpenDialog](https://www.alfredapp.com/help/alfredui/actions/json/opendialog/)。
+- 脚本逻辑 args、argv 和 finish 输出契约复用递归展开；标志占位符先解析，不确定时契约须覆盖两种参数布局。finish 比较展开后的有效参数列表。依据 [Actions](https://www.alfredapp.com/help/alfredui/actions/) 和 [Finish](https://www.alfredapp.com/help/alfredui/actions/json/finish/)。

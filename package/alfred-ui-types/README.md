@@ -315,6 +315,8 @@ nullable getter 先验证非空部分的属性路径；不存在的路径得到 
 
 `withContract()` 会拒绝 `{var:mode}` 填入 `checked`，也按协议类型检查 window、log、debug、iconpath、colours 等预处理属性。初始 Pulse 和 JSON Pulse 更新的参数均拒绝 getter、复合变量文本，允许普通文本和完整变量占位符。`references`、`rows`、`files`、`constants`、`scripts` 和 `finish` 可按需要补充契约。这里只声明静态承诺，不读取文件或解析输入。
 
+整个 window.root 使用占位符时，契约入口也先检查已知替换值是否符合组件协议；未知外部值可以保留结构不确定性。组件文件中的事件保持事件处理阶段，不能把合法的事件 getter 当作构建期 getter 拒绝。
+
 ## 模板与 DataView 的值契约
 
 `TemplateParameters<T>` 保留原来的名称投影；`TypedTemplateParameters<T, Templates>` 根据完整替换位置推导值类型。同名参数的约束取交集，冲突时得到 `never`；复合文本接受 JSON 值。提供模板表时可以推导参数转发，最多分析 20 层。`defineUI()` 另会检查已实例化模板的实际展开结果，拒绝循环实例和错误的替换值，包括用对象或数组替换标量属性、对象缺少必填字段。
@@ -385,9 +387,12 @@ const finishWithNewField = defineActions<S0>()({
 
 该新组件在 finish 阶段已经存在；前面被删除的组件不能再引用，替换后的组件按新的 getter 能力检查。整个 finish 使用占位符或复合字符串时，也先检查变量、文件和 getter 引用，再将无法确定的执行结果标记为 unknown。
 
+finish 输出契约检查实际参数列表：单个参数转换为列表，`flattenarrayargs` 为 true 时先递归展开嵌套数组，再匹配 `finish.args`。占位符提供的展开标志会先解析；标志无法确定时，两种参数布局都必须满足契约。
+
 - insert 保留父子关系并检查目标布局；替换使用父布局，处理显式新 ID 和默认 retainids。retainids 占位符先解析为布尔值；无法确定时保留两种身份结果，旧 ID 不保证存在。删除连同后代一起移除。
 - update 按组件能力检查，替换 components 时按照 patch 生效后的父布局检查子约束，包括同时修改 layout、可选 layout 和已知动态子数组。后续操作能看到布局、组件树及 picker 选项的变化；不把所有对象更新宣称为原生深合并。DataView 增量更新保留可能数据行的保守联合。
 - 同一映射同时操作父节点和后代会被拒绝，避免猜测未规定的映射内部顺序。不同命令之间仍遵循官方阶段顺序。
+- insert / update / replace 的动态映射先检查已知目标、静态兄弟条目和占位符引用，再降低组件树的确定性。完整命令、完整 ids 和单个条目中的已知替换值也检查协议类型；已知文件中的 handler 按自己的事件阶段检查。
 - picker 在能够确定预处理后的选项集合时检查 selected，未解析的选项不会成为原始占位符文本枚举。`items: []` 是确定的空集合，会拒绝字面量 selected。`closedPickers: true` 可收窄选择值，空集合的选择值为 never；启用后必须让所有选项修改经过状态迁移，选项不确定时 getter 保留 string。选项中的变量按契约允许的值保守推导，后续变量赋值不会被当作已经重新绑定了旧选项。
 - picker 更新 selected 时检查本次生效的选项；同时更新 items 时使用新选项，未提供 items 时使用旧绑定。可选 items patch 同时检查保留旧选项的可能性。
 - sheet 在独立表中记录，`SheetRegistryOf` 查询其局部 Registry；关闭未知 sheet 会报错。它的 ID 不自动成为主树目标。
@@ -395,11 +400,15 @@ const finishWithNewField = defineActions<S0>()({
 
 `defineActions()` 只返回原对象，不重排键、不冻结、不执行命令。纯类型 `ApplyJSONActions` 对非法迁移返回 `never`；helper 将错误定位到字段。现有 `JSONActionsFor<Registry>` 继续提供快照检查。
 
+copy、sound、speak、notification 等命令按对应协议属性检查已知占位符结果，包括嵌套对象和数组。popupmenu 的显示属性在命令构建阶段检查，菜单及子菜单的 action 在事件上下文检查，并使用执行到 popupmenu 时的组件状态。opendialog.multiselect 先解析再推导选择结果；确定为 true 时是字符串数组，false 时是字符串，无法确定时保留两者。
+
 同级组件通过累积遍历检查 ID、收集 Registry 和应用迁移，不逐个增加树深度。回归覆盖 100 个同级组件的创建、更新、删除和重复 ID 检查；嵌套树分析仍保留 20 层边界。
 
 ## 脚本、未知状态与可选诊断
 
 `ApplyAction` 处理单个事件动作；`ApplyActions` 折叠确定的同步元组。`UIContract.scripts` 按脚本路径声明逻辑 `args`、可选传输后 `argv` 和 `result`，同步结果才参与迁移。`ScriptArgumentsOf<State, Action, 'logical' | 'argv'>` 区分逻辑 JSON 与传输字符串，并处理 flattenarrayargs。`files` 中已声明的 JSON 动作也可参与推导。
+
+脚本与 finish 复用参数展开推导。`flattenarrayargs` 支持布尔占位符；无法确定时，逻辑参数及 argv 均保留展开和不展开的两种布局。已知的非布尔标志被拒绝，参数契约必须覆盖所有可能布局。
 
 async 占位符按动作预处理上下文解析，缺省为 false；确定为 false 才同步应用脚本结果，可能为 true 时生命周期为 unknown。函数命令本体、ids 映射和函数值也先解析；映射或函数数组中部分值未知时，仍逐项检查已知目标及函数名。已知 window.close 或无法排除窗口关闭的动态映射，会保留生命周期不确定性。
 

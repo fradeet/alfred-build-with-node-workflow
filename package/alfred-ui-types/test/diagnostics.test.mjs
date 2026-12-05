@@ -121,6 +121,30 @@ test('compiler errors identify the field, path and reason without asking for ano
         source: "defineActions<StateOf<{ window: { root: {} } }, { variables: { foo: string } }>>()({ pulse: { args: ['prefix-{var:foo}'] } });",
         field: "'prefix-{var:foo}'", path: 'pulse.args.0', reason: 'unavailable processing stage',
       },
+      {
+        source: "defineActions<StateOf<{ window: { root: { type: 'label'; id: 'label' } } }>>()({ update: { ids: { label: '{var:external}', missing: { text: 'bad' } } } });",
+        field: 'missing:', path: 'update.ids.missing', reason: 'Unknown target',
+      },
+      {
+        source: "defineActions<StateOf<{ window: { root: { type: 'label'; id: 'label' } } }, { variables: {} }>>()({ update: { ids: { label: '{var:missing}' } } });",
+        field: 'label:', path: 'update.ids.label', reason: 'Unknown placeholder',
+      },
+      {
+        source: "defineActions<StateOf<{ window: { root: {} } }, { variables: { bad: number } }>>()({ copy: { src: '{var:bad}' } });",
+        field: 'src:', path: 'copy.src', reason: 'Resolved value does not match',
+      },
+      {
+        source: "defineUI.withContract<{ variables: { bad: number } }>()({ window: { root: '{var:bad}' } });",
+        field: 'root:', path: 'window.root', reason: 'Resolved value does not match',
+      },
+      {
+        source: "defineActions<StateOf<{ window: { root: { type: 'label'; id: 'label' } } }>>()({ popupmenu: { src: 'label', menu: [{ action: { type: 'log', args: '{value:label.missing}' } }] } });",
+        field: 'args:', path: 'popupmenu.menu.0.action.args', reason: 'invalid getter',
+      },
+      {
+        source: "defineActions<StateOf<{ window: { root: {} } }, { variables: { multi: true; selection: string } }>>()({ opendialog: { multiselect: '{var:multi}', setvariable: 'selection' } });",
+        field: 'setvariable:', path: 'opendialog.setvariable', reason: 'Selection type does not match',
+      },
     ];
     writeFileSync(join(directory, 'probe.mts'), ["import { defineUI, defineActions, type StateOf } from 'alfred-ui-types';", ...cases.map(value => value.source)].join('\n'));
     writeFileSync(join(directory, 'tsconfig.json'), JSON.stringify({

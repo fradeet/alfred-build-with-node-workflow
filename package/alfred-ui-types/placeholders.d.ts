@@ -95,12 +95,18 @@ export type ResolveBoolean<C, V, Default extends boolean> = [Exclude<V, undefine
     ? [R] extends [never] ? never : unknown extends R ? boolean
       : [R] extends [boolean] ? R | (undefined extends V ? Default : never) : never : never;
 
-type Flatten<A extends readonly unknown[]> = A extends readonly [infer H, ...infer R]
-  ? H extends readonly unknown[] ? [...Flatten<H>, ...Flatten<R>] : [H, ...Flatten<R>]
-  : number extends A['length'] ? unknown[] : [];
-type LogicalArgs<C, A> = A extends { args: infer Args }
-  ? ResolveInput<C, Args, C extends { row: unknown } ? 'cell' : 'event'> extends infer R
-    ? R extends readonly unknown[] ? A extends { flattenarrayargs: true } ? Flatten<R> : R : [R] : never : [];
+type FlatItem<V, D extends readonly unknown[]> = D['length'] extends 20 ? unknown
+  : V extends readonly unknown[] ? FlatItem<V[number], [...D, 0]> : V;
+type Flatten<A extends readonly unknown[], Result extends unknown[] = [], D extends readonly unknown[] = []> =
+  D['length'] extends 20 ? unknown[] : A extends readonly [infer H, ...infer R]
+    ? Flatten<R, [...Result, ...(H extends readonly unknown[] ? Flatten<H, [], [...D, 0]> : [H])], D>
+    : number extends A['length'] ? [...Result, ...FlatItem<A[number], D>[]] : Result;
+type FlattenArgs<A extends readonly unknown[], Flag> = Flag extends true ? Flatten<A> : A;
+/** Shared with finish; the flag is preprocessed once and unknown flags preserve both layouts. */
+export type LogicalArguments<C, A, Stage extends ProcessingStage> = ResolveBoolean<C, Field<A, 'flattenarrayargs', false>, false> extends infer Flag
+  ? [Flag] extends [never] ? never : A extends { args: infer Args }
+    ? ResolveInput<C, Args, Stage> extends infer R ? R extends readonly unknown[] ? FlattenArgs<R, Flag> : [R] : never : [] : never;
+type LogicalArgs<C, A> = LogicalArguments<C, A, C extends { row: unknown } ? 'cell' : 'event'>;
 type Transport<A> = A extends readonly unknown[] ? { [K in keyof A]: A[K] extends string ? A[K] : string } : never;
 /** Logical JSON parameters versus transported process argv. Objects/arrays become JSON text. */
 export type ScriptArgumentsOf<C, A, Mode extends 'logical' | 'argv' = 'logical'> =
