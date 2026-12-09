@@ -17,7 +17,7 @@ pnpm --filter jtokener-manager test:integration
 
 集成测试需要 PATH 中有 `initdb` 和 `pg_ctl`，使用独立临时 PostgreSQL 实例与合成账单，不读取项目 `.env`，不连接真实账单数据库。
 
-构建产物为 `workflow/jtokener-manager.alfredui/`，包含 `ui.json`、打包依赖的可执行 `scripts/cli.mjs` 和 `scripts/ui.mjs`。依赖许可证位于 `workflow/THIRD_PARTY_LICENSES.txt`。构建不会重写 Alfred 编辑器维护的 `info.plist`；不复制 `.env`、凭据或渠道映射数据。
+构建产物为 `garage/jtokener-manager.alfredui/`，包含 `ui.json`、打包依赖的可执行 `scripts/cli.mjs` 和 `scripts/ui.mjs`。依赖许可证位于 `workflow/THIRD_PARTY_LICENSES.txt`。构建不会重写 Alfred 编辑器维护的 `info.plist`；不复制 `.env`、凭据或渠道映射数据。
 
 ## 在 Alfred 中使用
 
@@ -91,19 +91,19 @@ pnpm --filter jtokener-manager test:integration
 
 ```sh
 # 查看原始精度的收入、成本、毛利与渠道发现结果
-workflow/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
-  --env-file workflow/jtokener-manager/.env \
+garage/jtokener-manager/garage/jtokener-manager.alfredui/scripts/cli.mjs \
+  --env-file garage/jtokener-manager/.env \
   --mapping-file /absolute/path/channel-mappings.json \
   billing summary --start 2026-12-09 --end 2026-12-09 --output-format json
 
 # 渠道参数为 JSON 字符串，保留空白、引号等原始字符
-workflow/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
-  --env-file workflow/jtokener-manager/.env \
+garage/jtokener-manager/garage/jtokener-manager.alfredui/scripts/cli.mjs \
+  --env-file garage/jtokener-manager/.env \
   --mapping-file /absolute/path/channel-mappings.json \
   billing mapping set --jt-channel '"MYU channel A"' --upstream myu
 
-workflow/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
-  --env-file workflow/jtokener-manager/.env \
+garage/jtokener-manager/garage/jtokener-manager.alfredui/scripts/cli.mjs \
+  --env-file garage/jtokener-manager/.env \
   billing import --channel jt --file "/path/to/usage-logs.csv" --output-format json
 ```
 

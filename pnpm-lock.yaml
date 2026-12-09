@@ -25,7 +25,7 @@ importers:
 
   package/alfred-ui-types: {}
 
-  workflow/bangumi-search:
+  garage/bangumi-search:
     dependencies:
       commander:
         specifier: ^15.1.0
@@ -41,7 +41,7 @@ importers:
         specifier: workspace:*
         version: link:../../package/alfred-ui-types
 
-  workflow/example-brain-outsourcing:
+  garage/example-brain-outsourcing:
     dependencies:
       commander:
         specifier: ^15.1.0
@@ -51,25 +51,25 @@ importers:
         specifier: workspace:*
         version: link:../../package/alfred-ui-types
 
-  workflow/example-sf-browsers:
+  garage/example-sf-browsers:
     devDependencies:
       alfred-ui-types:
         specifier: workspace:*
         version: link:../../package/alfred-ui-types
 
-  workflow/example-soundboard:
+  garage/example-soundboard:
     devDependencies:
       alfred-ui-types:
         specifier: workspace:*
         version: link:../../package/alfred-ui-types
 
-  workflow/example-try-alfred-ui:
+  garage/example-try-alfred-ui:
     devDependencies:
       alfred-ui-types:
         specifier: workspace:*
         version: link:../../package/alfred-ui-types
 
-  workflow/jtokener-manager:
+  garage/jtokener-manager:
     dependencies:
       commander:
         specifier: ^15.1.0
@@ -110,7 +110,7 @@ importers:
         specifier: workspace:*
         version: link:../../package/alfred-types
 
-  workflow/new-api-manager:
+  garage/new-api-manager:
     dependencies:
       commander:
         specifier: ^15.1.0
