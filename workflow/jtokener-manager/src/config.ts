@@ -3,6 +3,7 @@ import { parseEnv } from 'node:util';
 import { InputError } from './dates.ts';
 
 export const workflowDatabaseVariables = ['JTM_DB_ENDPOINT', 'JTM_DB_USERNAME', 'JTM_DB_PASSWORD', 'JTM_DB_NAME'] as const;
+export const workflowMappingVariables = ['JTM_MAPPING_FILE', 'alfred_workflow_data'] as const;
 
 function workflowDatabaseUrl(environment: NodeJS.ProcessEnv): string {
   const endpoint = environment.JTM_DB_ENDPOINT?.trim();
@@ -26,7 +27,7 @@ function workflowDatabaseUrl(environment: NodeJS.ProcessEnv): string {
   return url.toString();
 }
 
-export function loadDatabaseUrl(envFile?: string, environment = process.env): string {
+export function loadEnvironment(envFile?: string, environment = process.env): NodeJS.ProcessEnv {
   let fileEnvironment: NodeJS.ProcessEnv = {};
   if (envFile) {
     try { fileEnvironment = parseEnv(readFileSync(envFile, 'utf8')); }
@@ -34,7 +35,11 @@ export function loadDatabaseUrl(envFile?: string, environment = process.env): st
   }
   // Alfred uses the visible Workflow Configuration fields. Keep DB_URL only
   // as a standalone CLI compatibility path; never let it override these fields.
-  const settings = { ...fileEnvironment, ...environment };
+  return { ...fileEnvironment, ...environment };
+}
+
+export function loadDatabaseUrl(envFile?: string, environment = process.env): string {
+  const settings = loadEnvironment(envFile, environment);
   if (workflowDatabaseVariables.some(key => settings[key] !== undefined)) {
     return workflowDatabaseUrl(settings);
   }

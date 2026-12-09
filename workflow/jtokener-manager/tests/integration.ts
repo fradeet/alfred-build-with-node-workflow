@@ -18,6 +18,7 @@ import { workflowDatabaseVariables } from '../src/config.ts';
 import { createDatabase } from '../src/database.ts';
 import { importBillingCsv } from '../src/import.ts';
 import { csvRecord, csvText } from './csv-fixtures.ts';
+import { channelKey } from '../src/mappings.ts';
 
 const execute = promisify(execFile);
 const artifact = fileURLToPath(new URL('../workflow/jtokener-manager.alfredui/', import.meta.url));
@@ -96,7 +97,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
     const env = {
       ...defaults,
       PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, TZ: 'America/Los_Angeles',
-      JTM_DB_ENDPOINT: `127.0.0.1:${port}`, JTM_DB_USERNAME: 'billing_reader', JTM_DB_NAME: 'postgres',
+      JTM_MAPPING_FILE: join(directory, 'mappings.json'), JTM_DB_ENDPOINT: `127.0.0.1:${port}`, JTM_DB_USERNAME: 'billing_reader', JTM_DB_NAME: 'postgres',
     };
     const run = async (args: string[]) => JSON.parse((await execute(cli, args, { env, cwd: directory })).stdout);
     const args = ['billing', 'summary', '--start', '2026-12-09', '--end', '2026-12-09'];
@@ -104,7 +105,10 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
     await t.test('exact totals, subsecond end boundary and status-independent ME cost', async () => {
       report = await run([...args, '--output-format', 'json']);
       assert.deepEqual(report.range, { start: '2026-12-09', end: '2026-12-09' });
-      assert.equal(report.totalCny, '5.971006');
+      assert.equal(report.revenueCny, '2.705001');
+      assert.equal(report.costCny, '3.266005');
+      assert.equal(report.profitCny, null);
+      assert.equal(report.unmapped.records, '4');
       assert.deepEqual(report.channels, [
         { channel: 'jt', records: '4', refundRecords: '1', consumedCny: '3.005002', refundedCny: '0.300001', netCny: '2.705001', credits: null },
         { channel: 'myu', records: '2', refundRecords: '1', consumedCny: '2.123456', refundedCny: '0.100000', netCny: '2.023456', credits: null },
@@ -113,13 +117,77 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
     });
     await t.test('empty range returns three zero rows and negative refund-only ranges survive', async () => {
       const empty = await queryBilling(readerUrl, { start: '2027-01-01', end: '2027-01-01' });
-      assert.equal(Number(empty.totalCny), 0);
+      assert.equal(Number(empty.revenueCny), 0);
       assert.equal(empty.channels.length, 3);
       for (const row of empty.channels) assert.equal(row.records, '0');
       await admin!.query("INSERT INTO jt_billing (log_time,type,cost) VALUES ('2026-12-11', '退款', 5)");
       const refunds = await queryBilling(readerUrl, { start: '2026-12-11', end: '2026-12-11' });
-      assert.equal(Number(refunds.totalCny), -5);
+      assert.equal(Number(refunds.revenueCny), -5);
       assert.equal(Number(refunds.channels[0]!.consumedCny), 0);
+      const mappedRefunds = await queryBilling(readerUrl, refunds.range, [{ channel: null, upstream: 'myu' }]);
+      assert.equal(Number(mappedRefunds.profitCny), -5);
+      await admin!.query("INSERT INTO jt_billing (log_time,type,channel,cost) VALUES ('2026-12-13','消耗','zero-net',5), ('2026-12-13','退款','zero-net',5)");
+      const cancelled = await queryBilling(readerUrl, { start: '2026-12-13', end: '2026-12-13' });
+      assert.equal(Number(cancelled.unmapped.revenueCny), 0);
+      assert.equal(cancelled.unmapped.records, '2');
+      assert.equal(cancelled.profitCny, null); // Zero money is not proof that mappings are complete.
+    });
+    await t.test('many JT names share one upstream cost; remapping, unmapping and all-date discovery use the packaged UI actions', async () => {
+      const names = ['MYU "A" / 空 格', 'MYU B', 'ME C'];
+      await admin!.query("UPDATE jt_billing SET channel = CASE WHEN cost=1.000001 THEN $1 WHEN cost IN (2.000002,0.300001) THEN $2 ELSE $3 END WHERE log_time::date='2026-12-09'", names);
+      const before = await run([...args, '--output-format', 'json']);
+      assert.equal(before.unmapped.channelCount, 3);
+      assert.equal(before.profitCny, null);
+      const ui = JSON.parse(await readFile(join(packaged, 'ui.json'), 'utf8'));
+      const buttons = new Map<string, any>();
+      function walk(value: any): void {
+        if (!value || typeof value !== 'object') return;
+        if (value.id) buttons.set(value.id, value);
+        Object.values(value).forEach(walk);
+      }
+      walk(ui.window.root);
+      const save = async (name: string, button: string, start = '2026-12-09') => {
+        const action = buttons.get(button).events[0].action.find((action: any) => action.type === 'script');
+        const replacements: Record<string, string> = {
+          '{value:mappingChannel.selected.value}': channelKey(name),
+          '{value:startDate.text}': start, '{value:endDate.text}': '2026-12-09',
+        };
+        const actual = action.args.map((arg: string) => replacements[arg] ?? arg);
+        const result = JSON.parse((await execute(uiCli, actual, { env, cwd: directory })).stdout);
+        for (const id of controlIds) assert.equal(result.update.ids[id].enabled, true);
+        for (const id of Object.keys(result.update.ids)) assert.ok(buttons.has(id), `unknown update ID: ${id}`);
+        assert.match(result.update.ids.mappingStatus.text, /Saved:/);
+        return result;
+      };
+      await save(names[0]!, 'mapMyuButton');
+      await save(names[1]!, 'mapMyuButton');
+      const complete = await save(names[2]!, 'mapMeButton');
+      assert.equal(complete.update.ids.profitAmount.text, '¥-0.56');
+      const mapped = await run([...args]);
+      assert.equal(mapped.upstreams[0].revenueCny, '2.700002');
+      assert.equal(mapped.upstreams[0].costCny, '2.023456'); // Cost counted once, despite two names.
+      assert.equal(mapped.upstreams[0].profitCny, '0.676546');
+      assert.equal(mapped.upstreams[1].profitCny, '-1.237550');
+      assert.equal(mapped.profitCny, '-0.561004');
+      await save(names[0]!, 'mapMeButton');
+      const reassigned = await run([...args]);
+      assert.equal(reassigned.upstreams[0].revenueCny, '1.700001');
+      assert.equal(reassigned.upstreams[1].revenueCny, '1.005000');
+      assert.equal(reassigned.profitCny, '-0.561004');
+      const unmapped = await save(names[0]!, 'unmapButton');
+      assert.equal(unmapped.update.ids.profitAmount.text, 'Pending mapping');
+      assert.equal((await run([...args])).unmapped.revenueCny, '1.000001');
+      const savedWithoutRefresh = await save(names[0]!, 'mapMyuButton', 'invalid');
+      assert.equal(savedWithoutRefresh.update.ids.totalAmount.text, '—');
+      assert.match(savedWithoutRefresh.update.ids.status.text, /Mapping saved/);
+      const empty = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01']);
+      assert.equal(empty.profitCny, '0.0000');
+      assert.ok(empty.jtChannels.some((row: any) => row.name === names[0] && row.upstream === 'myu'));
+      assert.ok(empty.jtChannels.some((row: any) => row.name === null)); // Historical unmapped names remain discoverable.
+      const beforeInvalid = await readFile(env.JTM_MAPPING_FILE, 'utf8');
+      const invalid = JSON.parse((await execute(uiCli, ['billing', 'mapping', 'set', '--jt-channel', '__select__', '--upstream', 'me', '--output-format', 'ui'], { env })).stdout);
+      assert.match(invalid.update.ids.mappingStatus.text, /Select a JT channel/);
+      assert.equal(await readFile(env.JTM_MAPPING_FILE, 'utf8'), beforeInvalid);
     });
     await t.test('bundled UI actions execute their real argv, restore controls and target existing IDs', async () => {
       const ui = JSON.parse(await readFile(join(packaged, 'ui.json'), 'utf8'));
@@ -158,8 +226,8 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         for (const id of Object.keys(result.update.ids)) assert.ok(components.has(id), `unknown update ID: ${id}`);
         for (const id of controlIds) assert.equal(result.update.ids[id].enabled, true);
         if (resolved.includes('--start')) {
-          assert.equal(result.update.ids.totalAmount.text, '¥5.97');
-          assert.equal(result.update.ids.jt_net.text, '¥2.71');
+          assert.equal(result.update.ids.totalAmount.text, '¥2.71');
+          assert.equal(result.update.ids.myu_cost.text, '¥2.02');
           assert.match(result.update.ids.meCredits.text, /125\.51 credits/);
           assert.match(result.update.ids.resultRange.text, /2026-12-09/);
         }
@@ -190,7 +258,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         assert.equal(second.skipped, rows.length);
       }
       const report = await queryBilling(readerUrl, { start: '2026-12-12', end: '2026-12-12' });
-      assert.equal(report.totalCny, '0.757450');
+      assert.equal(report.revenueCny, '1.005000');
       assert.equal(report.channels[0]!.netCny, '1.005000');
       assert.equal(report.channels[1]!.netCny, '-0.500000');
       assert.equal(report.channels[2]!.netCny, '0.252450');
@@ -254,7 +322,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       const importEnv = { ...env, JTM_DB_USERNAME: 'billing_importer' };
       const result = JSON.parse((await execute(uiCli, actualArgs, { env: importEnv, cwd: directory })).stdout);
       assert.match(result.update.ids.importStatus.text, /imported 1 of 1/);
-      assert.equal(result.update.ids.totalAmount.text, '¥5.97');
+      assert.equal(result.update.ids.totalAmount.text, '¥2.71');
       for (const id of controlIds) assert.equal(result.update.ids[id].enabled, true);
       for (const id of Object.keys(result.update.ids)) assert.ok(components.has(id));
       const repeat = JSON.parse((await execute(uiCli, actualArgs, { env: importEnv, cwd: directory })).stdout);
@@ -277,7 +345,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         assert.equal(failure.code, 1);
         const result = JSON.parse(failure.stdout);
         assert.equal(result.update.ids.totalAmount.text, '—');
-        assert.equal(result.update.ids.me_net.text, '—');
+        assert.equal(result.update.ids.me_cost.text, '—');
         for (const id of controlIds) assert.equal(result.update.ids[id].enabled, true);
         assert.ok(!failure.stdout.includes(readerUrl));
         assert.ok(!failure.stderr.includes(readerUrl));

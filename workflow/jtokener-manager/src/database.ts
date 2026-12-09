@@ -12,7 +12,7 @@ interface Database {
     token_name: Imported<string>;
     group_name: Imported<string>;
     model: Imported<string>;
-    channel: Imported<string>;
+    channel: Imported<string | null>;
     stream: Imported<string>;
     input_tokens: Imported<number | null>;
     output_tokens: Imported<number | null>;

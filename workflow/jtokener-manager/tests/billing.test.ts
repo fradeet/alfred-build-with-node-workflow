@@ -95,7 +95,7 @@ test('standalone environment files accept workflow settings while runtime settin
 
 test('built CLI handles help and rejects invalid commands with the correct output contract', async () => {
   const env = { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` };
-  for (const args of [[], ['--help'], ['billing', '--help'], ['billing', 'summary', '--help'], ['billing', 'import', '--help']]) {
+  for (const args of [[], ['--help'], ['billing', '--help'], ['billing', 'summary', '--help'], ['billing', 'import', '--help'], ['billing', 'mapping', '--help'], ['billing', 'mapping', 'set', '--help']]) {
     const result = await execute(cli, args, { env });
     assert.match(result.stdout, /Usage:/);
     assert.equal(result.stderr, '');
@@ -110,6 +110,9 @@ test('built CLI handles help and rejects invalid commands with the correct outpu
     ['billing', 'summary', '--unknown'], ['unknown'],
     ['billing', 'import'], ['billing', 'import', '--channel', 'jt'],
     ['billing', 'import', '--channel', 'invalid', '--file', '/tmp/example.csv'],
+    ['billing', 'mapping', 'set'],
+    ['billing', 'mapping', 'set', '--jt-channel', '"a"', '--upstream', 'jt'],
+    ['billing', 'mapping', 'set', '--jt-channel', '__select__', '--upstream', 'me'],
   ]) {
     await assert.rejects(execute(cli, args, { env }), (error: unknown) => {
       const result = error as Error & { code: number; stdout: string; stderr: string };
@@ -130,7 +133,7 @@ test('built CLI handles help and rejects invalid commands with the correct outpu
       const response = JSON.parse(result.stdout);
       assert.equal(response.update.ids.queryButton.enabled, true);
       assert.equal(response.update.ids.totalAmount.text, '—');
-      assert.equal(response.update.ids.jt_net.text, '—');
+      assert.equal(response.update.ids.myu_profit.text, '—');
       assert.equal(response.update.ids.status.colour, 'systemRedColor');
       return true;
     });

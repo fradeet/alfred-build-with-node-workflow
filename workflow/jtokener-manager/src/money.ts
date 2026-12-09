@@ -12,3 +12,21 @@ export function formatDecimal(value: string, places = 2): string {
 }
 
 export function formatCny(value: string): string { return `¥${formatDecimal(value)}`; }
+
+// Exact addition for already aggregated PostgreSQL NUMERIC values.
+export function sumDecimals(values: readonly string[]): string {
+  const places = Math.max(0, ...values.map(value => (value.split('.')[1] ?? '').length));
+  const scale = 10n ** BigInt(places);
+  const units = values.reduce((sum, value) => {
+    const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
+    if (!match) throw new Error('Invalid decimal amount.');
+    const amount = BigInt(match[2]!) * scale + BigInt((match[3] ?? '').padEnd(places, '0') || '0');
+    return sum + (match[1] ? -amount : amount);
+  }, 0n);
+  const magnitude = units < 0n ? -units : units;
+  return `${units < 0n ? '-' : ''}${magnitude / scale}${places ? `.${(magnitude % scale).toString().padStart(places, '0')}` : ''}`;
+}
+
+export function subtractDecimals(left: string, right: string): string {
+  return sumDecimals([left, right.startsWith('-') ? right.slice(1) : `-${right}`]);
+}
