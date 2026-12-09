@@ -36,6 +36,21 @@ test('headers are mapped by name, reject wrong channel/duplicate headers, and em
   assert.throws(() => parseBillingCsv('jt', ''), /no billing records/);
 });
 
+test('JT recharge rows preserve absent counters and cost as NULL while financial rows still require cost', () => {
+  const recharge = csvRecord('jt', {
+    '类型': '充值', '费用': '', '输入 Token': '', '输出 Token': '', '缓存读取': '', '缓存写入': '',
+  });
+  const parsed = parseBillingCsv('jt', csvText('jt', [recharge]));
+  if (parsed.channel !== 'jt') throw new Error();
+  assert.equal(parsed.rows[0]!.cost, null);
+  assert.equal(parsed.rows[0]!.input_tokens, null);
+  assert.equal(parsed.rows[0]!.output_tokens, null);
+  assert.equal(parsed.rows[0]!.cache_read_tokens, null);
+  assert.equal(parsed.rows[0]!.cache_write_tokens, null);
+  assert.throws(() => parseBillingCsv('jt', csvText('jt', [{ ...recharge, '类型': '消耗' }])), /费用 must be a decimal/);
+  assert.throws(() => parseBillingCsv('jt', csvText('jt', [{ ...recharge, '类型': '退款' }])), /费用 must be a decimal/);
+});
+
 test('invalid amounts, timestamps, counters and missing request IDs fail before insertion without echoing record values', () => {
   for (const overrides of [
     { '费用': '¥1.0000001' }, { '费用': '¥1000000.00' }, { '费用': '1e5' },

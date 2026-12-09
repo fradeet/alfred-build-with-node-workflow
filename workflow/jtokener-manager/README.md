@@ -31,6 +31,7 @@ workflow/
   jtokener-manager.alfredui/
     ui.json
     scripts/cli.mjs                    # 已打包依赖的可执行 CLI
+    scripts/ui.mjs                     # Alfred UI 调用入口，转交 CLI 结果并恢复错误状态
 ```
 
 ## 在 Alfred 中接入
@@ -80,6 +81,8 @@ workflow/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
 
 导入先校验整份 UTF-8 CSV 的表头、字段数、日期、整数与金额精度，再通过 Kysely 在单个事务内分批写入。支持 UTF-8 BOM、带引号的逗号和换行、`¥` / `￥` 金额前缀；按表头名称映射字段，允许列顺序改变。渠道与表头不匹配时拒绝导入。已有记录跳过，不覆盖修改；数据库写入失败时整份文件的记录回滚。工作流按渠道串行导入，以处理 MYU 空日志 ID 记录的并发去重。
 
+JT CSV 可能包含“充值”等非花费记录，Token 数量与费用列可以为空；缺失 Token 数量保留为 NULL，非消费／退款记录的空费用也保留为 NULL。消费与退款记录仍要求有效金额；充值记录不会进入花费合计。
+
 使用工作流中配置的数据库账户；导入需要三张账单表的 **SELECT、INSERT** 权限，以及对应 bigserial 序列的 **USAGE** 权限。花费查询仍使用只读连接，只有导入操作使用可写连接。若导入已提交但花费刷新失败，界面保留导入成功提示，并提示重新查询。
 
 独立 CLI 也支持导入：
@@ -91,6 +94,8 @@ workflow/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
 ```
 
 JSON 返回 `channel`、`records`、`inserted`、`skipped`；失败时退出码为 1，错误写 stderr，JSON 模式不向 stdout 输出错误文本。
+
+Alfred 通过 `scripts/ui.mjs` 调用业务 CLI。此适配层会转交 CLI 的成功或失败 JSON，并正常退出以供 Alfred 更新界面；CLI 未返回有效结果或执行超过 45 秒时，会返回错误提示并恢复按钮，避免一直停在 Importing。独立 CLI 仍保留非零失败退出码。
 
 ## 金额与日期口径
 
@@ -111,6 +116,8 @@ JSON 返回 `channel`、`records`、`inserted`、`skipped`；失败时退出码�
 数据库访问使用 **Kysely + pg**：`src/database.ts` 定义账单字段类型和连接池，默认只读；导入显式创建可写连接。`src/billing.ts` 使用类型化查询构建器生成 CTE、UNION ALL、条件聚合与窗口合计；`src/csv.ts` 使用 csv-parse 解析和校验 CSV，`src/import.ts` 负责事务写入及去重。三个渠道在单条 SQL 中汇总，动态值由 Kysely 参数化；NUMERIC 保持十进制字符串，不转换为 JavaScript 浮点数。操作结束后销毁连接池。构建会捆绑所需依赖，并收集实际打包依赖的许可证。
 
 ## 验证记录
+
+JT 导入卡住修复：当前 440 条记录的导出中有两条“充值”记录，其 Token 与费用为空。修复 NULL 处理后，通过真实表分批写入验证并回滚测试事务；基础测试 14 项及 PostgreSQL 集成测试的 10 项业务场景通过。新增覆盖充值空字段、UI 转交非零退出的错误 JSON、运行时崩溃／空输出及超时后的控件恢复。实际 Alfred 窗口需重新打开以加载更新后的 UI 入口。
 
 CSV 导入：构建、类型检查、11 项基础测试及 PostgreSQL 集成测试的 10 项业务场景通过。覆盖三渠道字段映射、重复导入、MYU 空日志 ID 并发去重、重叠文件、JT 退款补记、第二批写入失败回滚、只读账户拒绝导入，以及原生文件对话框回调的实际 picker / 文件参数和导入后花费刷新。用户提供的三份样例均通过解析校验：JT 116 条、ME 651 条、MYU 33 条；未写入真实账单库。Alfred 内的 picker 和文件对话框仍需手动实测。
 

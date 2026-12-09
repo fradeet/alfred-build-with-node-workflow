@@ -88,6 +88,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
     await cp(artifact, join(directory, 'report.alfredui'), { recursive: true });
     const packaged = join(directory, 'report.alfredui');
     const cli = join(packaged, 'scripts/cli.mjs');
+    const uiCli = join(packaged, 'scripts/ui.mjs');
     const definitionPath = fileURLToPath(new URL('../workflow/info.plist', import.meta.url));
     const definition = JSON.parse((await execute('/usr/bin/plutil', ['-convert', 'json', '-o', '-', definitionPath])).stdout);
     const defaults = Object.fromEntries(definition.userconfigurationconfig.map((entry: any) => [entry.variable, entry.config.default]));
@@ -150,10 +151,10 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       const failed = JSON.parse(JSON.stringify(reportFailed('Example failure')));
       for (const id of Object.keys(failed.update.ids)) assert.ok(components.has(id));
       for (const script of scripts.filter(script => script.args[1] === 'summary')) {
-        assert.equal(script.src, 'scripts/cli.mjs');
+        assert.equal(script.src, 'scripts/ui.mjs');
         assert.equal(script.async, true);
         const resolved = script.args.map((arg: string) => arg.replace('{value:startDate.text}', '2026-12-09').replace('{value:endDate.text}', '2026-12-09'));
-        const result = await run(resolved);
+        const result = JSON.parse((await execute(uiCli, resolved, { env, cwd: directory })).stdout);
         for (const id of Object.keys(result.update.ids)) assert.ok(components.has(id), `unknown update ID: ${id}`);
         for (const id of controlIds) assert.equal(result.update.ids[id].enabled, true);
         if (resolved.includes('--start')) {
@@ -175,13 +176,15 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
     await t.test('imports all channels with exact decimals and skips duplicates, including NULL MYU log IDs', async () => {
       for (const channel of ['jt', 'myu', 'me'] as const) {
         const record = csvRecord(channel);
-        const rows = channel === 'myu'
+        const rows = channel === 'jt'
+          ? [record, record, csvRecord('jt', { '请求 ID': 'recharge-test', '类型': '充值', '费用': '', '输入 Token': '', '输出 Token': '', '缓存读取': '', '缓存写入': '' })]
+          : channel === 'myu'
           ? [record, csvRecord('myu', { '平台日志ID': '', '类型': '系统', '额度': '¥0.086687', '令牌名称': '' })]
           : [record, record];
         const file = join(directory, `${channel} billing.csv`);
         await writeFile(file, csvText(channel, rows));
         const first = await importBillingCsv(writerUrl, channel, file);
-        assert.equal(first.inserted, channel === 'myu' ? 2 : 1);
+        assert.equal(first.inserted, channel === 'me' ? 1 : 2);
         const second = await importBillingCsv(writerUrl, channel, file);
         assert.equal(second.inserted, 0);
         assert.equal(second.skipped, rows.length);
@@ -194,6 +197,9 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       const { rows: [stored] } = await admin!.query("SELECT detail, input_tokens FROM jt_billing WHERE request_id='jt-test'");
       assert.equal(stored.detail, 'quoted, "detail"\nsecond line');
       assert.equal(stored.input_tokens, 12);
+      const { rows: [recharge] } = await admin!.query("SELECT cost, input_tokens FROM jt_billing WHERE request_id='recharge-test'");
+      assert.equal(recharge.cost, null);
+      assert.equal(recharge.input_tokens, null);
     });
     await t.test('concurrent NULL-ID MYU imports do not duplicate system records', async () => {
       const file = join(directory, 'concurrent.csv');
@@ -237,7 +243,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.equal(dialog.setvariable, 'import_file');
       assert.deepEqual(dialog.filetypes, ['public.comma-separated-values-text']);
       const callback = dialog.action.find((action: any) => action.type === 'script');
-      assert.equal(callback.src, 'scripts/cli.mjs');
+      assert.equal(callback.src, 'scripts/ui.mjs');
       const file = join(directory, '账单 "with spaces".csv');
       await writeFile(file, csvText('jt', [csvRecord('jt', { '请求 ID': 'ui-import' })]));
       const replacements: Record<string, string> = {
@@ -246,25 +252,20 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       };
       const actualArgs = callback.args.map((arg: string) => replacements[arg] ?? arg);
       const importEnv = { ...env, JTM_DB_USERNAME: 'billing_importer' };
-      const result = JSON.parse((await execute(cli, actualArgs, { env: importEnv, cwd: directory })).stdout);
+      const result = JSON.parse((await execute(uiCli, actualArgs, { env: importEnv, cwd: directory })).stdout);
       assert.match(result.update.ids.importStatus.text, /imported 1 of 1/);
       assert.equal(result.update.ids.totalAmount.text, '¥5.97');
       for (const id of controlIds) assert.equal(result.update.ids[id].enabled, true);
       for (const id of Object.keys(result.update.ids)) assert.ok(components.has(id));
-      const repeat = JSON.parse((await execute(cli, actualArgs, { env: importEnv, cwd: directory })).stdout);
+      const repeat = JSON.parse((await execute(uiCli, actualArgs, { env: importEnv, cwd: directory })).stdout);
       assert.match(repeat.update.ids.importStatus.text, /imported 0 of 1.*1 duplicates skipped/);
       const jsonArgs = [...actualArgs];
       jsonArgs[jsonArgs.indexOf('--output-format') + 1] = 'json';
       const json = JSON.parse((await execute(cli, jsonArgs, { env: importEnv, cwd: directory })).stdout);
       assert.deepEqual(json, { channel: 'jt', records: 1, inserted: 0, skipped: 1 });
-      await assert.rejects(execute(cli, actualArgs, { env, cwd: directory }), (error: unknown) => {
-        const failure = error as Error & { code: number; stdout: string };
-        assert.equal(failure.code, 1);
-        const failed = JSON.parse(failure.stdout);
-        assert.match(failed.update.ids.importStatus.text, /CSV import failed/);
-        for (const id of controlIds) assert.equal(failed.update.ids[id].enabled, true);
-        return true;
-      });
+      const failed = JSON.parse((await execute(uiCli, actualArgs, { env, cwd: directory })).stdout);
+      assert.match(failed.update.ids.importStatus.text, /CSV import failed/);
+      for (const id of controlIds) assert.equal(failed.update.ids[id].enabled, true);
     });
     await t.test('empty UI results are explicit and database failures clear stale amounts without exposing connection details', async () => {
       const empty = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);

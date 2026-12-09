@@ -14,11 +14,11 @@ interface Database {
     model: Imported<string>;
     channel: Imported<string>;
     stream: Imported<string>;
-    input_tokens: Imported<number>;
-    output_tokens: Imported<number>;
-    cache_read_tokens: Imported<number>;
-    cache_write_tokens: Imported<number>;
-    cost: Imported<string>;
+    input_tokens: Imported<number | null>;
+    output_tokens: Imported<number | null>;
+    cache_read_tokens: Imported<number | null>;
+    cache_write_tokens: Imported<number | null>;
+    cost: Imported<string | null>;
     duration: Imported<string>;
     ip: Imported<string>;
     request_id: Imported<string>;

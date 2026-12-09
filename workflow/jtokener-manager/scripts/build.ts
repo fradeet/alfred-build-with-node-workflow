@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { chmod, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ui } from '../src/ui.ts';
 
@@ -8,7 +8,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const output = join(root, 'workflow/jtokener-manager.alfredui');
 await mkdir(join(output, 'scripts'), { recursive: true });
 const result = await build({
-  absWorkingDir: root, entryPoints: ['src/cli.ts'], bundle: true,
+  absWorkingDir: root, entryPoints: { cli: 'src/cli.ts', ui: 'src/ui-cli.ts' }, bundle: true,
+  outdir: join(output, 'scripts'), outExtension: { '.js': '.mjs' },
   platform: 'node', target: 'node24', format: 'esm',
   // pg contains CommonJS imports of Node built-ins. Supply require in the ESM
   // bundle; the optional native driver is not required for normal pg usage.
@@ -16,12 +17,12 @@ const result = await build({
   external: ['pg-native'],
   legalComments: 'eof', write: false, metafile: true,
 });
-const bundle = result.outputFiles[0];
-if (!bundle) throw new Error('No CLI output');
-const cliPath = join(output, 'scripts/cli.mjs');
-await writeFile(`${cliPath}.tmp`, bundle.contents, { mode: 0o755 });
-await chmod(`${cliPath}.tmp`, 0o755);
-await rename(`${cliPath}.tmp`, cliPath);
+for (const bundle of result.outputFiles) {
+  const cliPath = join(output, 'scripts', basename(bundle.path));
+  await writeFile(`${cliPath}.tmp`, bundle.contents, { mode: 0o755 });
+  await chmod(`${cliPath}.tmp`, 0o755);
+  await rename(`${cliPath}.tmp`, cliPath);
+}
 await writeFile(join(output, 'ui.json.tmp'), `${JSON.stringify(ui, null, 2)}\n`);
 await rename(join(output, 'ui.json.tmp'), join(output, 'ui.json'));
 // Include licenses for the actual bundled dependency graph, including pg's

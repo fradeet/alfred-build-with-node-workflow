@@ -66,13 +66,18 @@ export function parseBillingCsv(channel: Channel, text: string): ParsedBillingCs
     return convert(row, field);
   });
 
-  if (channel === 'jt') return { channel, rows: mapRows((row, f): JtBillingInsert => ({
-    log_time: f.timestamp('时间'), type: f.required('类型'), username: row['用户']!, token_name: row['令牌']!,
-    group_name: row['分组']!, model: row['模型']!, channel: row['渠道']!, stream: row['流']!,
-    input_tokens: f.integer('输入 Token'), output_tokens: f.integer('输出 Token'),
-    cache_read_tokens: f.integer('缓存读取'), cache_write_tokens: f.integer('缓存写入'),
-    cost: f.decimal('费用', 6), duration: row['耗时']!, ip: row['IP']!, request_id: f.required('请求 ID'), detail: row['详情']!,
-  })) };
+  if (channel === 'jt') return { channel, rows: mapRows((row, f): JtBillingInsert => {
+    const type = f.required('类型');
+    const tokenCount = (column: string) => row[column]!.trim() === '' ? null : f.integer(column);
+    return {
+      log_time: f.timestamp('时间'), type, username: row['用户']!, token_name: row['令牌']!,
+      group_name: row['分组']!, model: row['模型']!, channel: row['渠道']!, stream: row['流']!,
+      input_tokens: tokenCount('输入 Token'), output_tokens: tokenCount('输出 Token'),
+      cache_read_tokens: tokenCount('缓存读取'), cache_write_tokens: tokenCount('缓存写入'),
+      cost: row['费用']!.trim() === '' && !['消耗', '退款'].includes(type) ? null : f.decimal('费用', 6),
+      duration: row['耗时']!, ip: row['IP']!, request_id: f.required('请求 ID'), detail: row['详情']!,
+    };
+  }) };
   if (channel === 'myu') return { channel, rows: mapRows((row, f): MyuBillingInsert => ({
     log_time: f.timestamp('时间'), log_id: f.nullable('平台日志ID'), username: row['用户名']!,
     token_name: f.nullable('令牌名称'), group_name: f.nullable('分组'), type: f.required('类型'), model: f.nullable('模型名称'),

@@ -7,7 +7,7 @@ export function queryActions(preset?: Preset): readonly Action[] {
   return [
     { type: 'json', src: loading() },
     {
-      type: 'script', src: 'scripts/cli.mjs', async: true,
+      type: 'script', src: 'scripts/ui.mjs', async: true,
       args: ['billing', 'summary', '--output-format', 'ui',
         ...(preset ? ['--preset', preset] : ['--start', '{value:startDate.text}', '--end', '{value:endDate.text}'])],
     },
@@ -19,7 +19,7 @@ const label = (text: string, extra: Partial<Label> = {}): Label => ({ type: 'lab
 export const importActions = [
   { type: 'json', src: importStarted() },
   {
-    type: 'script', src: 'scripts/cli.mjs', async: true,
+    type: 'script', src: 'scripts/ui.mjs', async: true,
     args: ['billing', 'import', '--output-format', 'ui', '--channel', '{value:importChannel.selected.value}',
       '--file', '{var:import_file}', '--start', '{value:startDate.text}', '--end', '{value:endDate.text}'],
   },
