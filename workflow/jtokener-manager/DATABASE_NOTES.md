@@ -37,13 +37,17 @@ perl -CSD -pe 's/\x{FEFF}//; s/[\x{FFE5}\x{A5}]//g' /path/to/jtokener_usage-logs
 
 ## 4. 数据语义与对账注意（重点）
 
+对账界面中的三个渠道指 `jt`、`myu`、`me`，分别对应三张账单表；`jt_billing.channel` 是 jt 内部的细分维度。
+
 三个来源的「退款/冲正」记法**互不相同**，汇总时务必区分：
 
 | 表 | 退款记法 | 净支出计算 |
 |---|---|---|
 | `myu_billing` | 冲正行 `quota` 为**负数**，与原消费共用同一 `log_id`（时间差几秒） | `sum(quota)` 直接相加即可 |
 | `jt_billing` | 退款行 `cost` 为**正数**（`type='退款'`） | `sum(cost) filter (type='消耗') - sum(cost) filter (type='退款')` |
-| `me_billing` | `REFUNDED` 行金额**全为 0**，仅是失败标记，退款金额未体现在数据里 | `sum(total_cost) filter (status='SUCCEEDED')`，但需知它含未回冲的失败金额 |
+| `me_billing` | `REFUNDED` 仅表示状态，不增加或减少花费；当前已导入的该状态记录金额均为 0 | `coalesce(sum(total_cost), 0) * 0.0099`，单位为人民币；不按状态过滤，也不额外加减退款金额 |
+
+ME 金额口径（用户于 2026-12-09 确认）：`total_cost` 的单位是积分，**1 积分 = 0.0099 人民币**。先汇总原始积分再换算人民币，保留计算精度，最终展示时再四舍五入。退款状态可以用于笔数统计或明细展示，不参与金额调整。
 
 其他：
 
@@ -63,6 +67,11 @@ FROM jt_billing;
 -- myu_billing 各令牌消费（冲正为负数，sum 即净值）
 SELECT token_name, round(sum(quota), 4) AS total FROM myu_billing GROUP BY token_name ORDER BY total DESC;
 
--- me_billing 按接口汇总
-SELECT endpoint, count(*), round(sum(total_cost), 2) FROM me_billing GROUP BY endpoint;
+-- me_billing 按接口汇总积分及人民币；退款状态不影响花费计算
+SELECT endpoint,
+       count(*) AS record_count,
+       coalesce(sum(total_cost), 0) AS credits,
+       coalesce(sum(total_cost), 0) * 0.0099 AS cost_cny
+FROM me_billing
+GROUP BY endpoint;
 ```
