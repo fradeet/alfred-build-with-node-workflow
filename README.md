@@ -22,6 +22,7 @@
 
 已有工作流：
 
+- [`jtokener-manager`](workflow/jtokener-manager)：按日期区间查看 JT、MYU、ME 三个渠道的消费、退款／冲正与人民币净支出，使用 Alfred 原生 UI 和 PostgreSQL 只读查询。
 - [`new-api-manager`](workflow/new-api-manager)：New API 管理员任务日志与产物 CLI、Script Filter，支持分页筛选、查看产物和复制任务 ID。
 - [`kikoeru`](workflow/kikoeru)：Kikoeru 收藏列表与 DLsite 跳转，使用 Commander.js、ky 和 Zod。
 - [`example-sf-browsers`](workflow/example-sf-browsers)：使用 TypeScript 和 `alfred-ui-types` 定义 SF Symbols Browser 界面，构建为工作流内的 `.alfredui` 配置与资源。

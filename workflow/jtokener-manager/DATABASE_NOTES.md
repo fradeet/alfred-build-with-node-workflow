@@ -43,7 +43,7 @@ perl -CSD -pe 's/\x{FEFF}//; s/[\x{FFE5}\x{A5}]//g' /path/to/jtokener_usage-logs
 
 | 表 | 退款记法 | 净支出计算 |
 |---|---|---|
-| `myu_billing` | 冲正行 `quota` 为**负数**，与原消费共用同一 `log_id`（时间差几秒） | `sum(quota)` 直接相加即可 |
+| `myu_billing` | 冲正行 `quota` 为**负数**，与原消费共用同一 `log_id`（时间差几秒） | 仅对 `type='消费'` 的 `quota` 求和，保留负数冲正；排除系统赠送等记录 |
 | `jt_billing` | 退款行 `cost` 为**正数**（`type='退款'`） | `sum(cost) filter (type='消耗') - sum(cost) filter (type='退款')` |
 | `me_billing` | `REFUNDED` 仅表示状态，不增加或减少花费；当前已导入的该状态记录金额均为 0 | `coalesce(sum(total_cost), 0) * 0.0099`，单位为人民币；不按状态过滤，也不额外加减退款金额 |
 
@@ -64,8 +64,8 @@ SELECT round(sum(cost) FILTER (WHERE type='消耗'), 4)  AS consume,
        round(sum(cost) FILTER (WHERE type='消耗') - sum(cost) FILTER (WHERE type='退款'), 4) AS net
 FROM jt_billing;
 
--- myu_billing 各令牌消费（冲正为负数，sum 即净值）
-SELECT token_name, round(sum(quota), 4) AS total FROM myu_billing GROUP BY token_name ORDER BY total DESC;
+-- myu_billing 各令牌消费（排除系统记录，保留负数冲正）
+SELECT token_name, round(sum(quota), 4) AS total FROM myu_billing WHERE type='消费' GROUP BY token_name ORDER BY total DESC;
 
 -- me_billing 按接口汇总积分及人民币；退款状态不影响花费计算
 SELECT endpoint,
