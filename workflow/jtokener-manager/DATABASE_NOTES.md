@@ -1,0 +1,68 @@
+# jtokener-billing 数据库说明
+
+> 维护： MiniMax Code · 更新：2026-12-09
+> 本文件记录 `billing_token` 数据库的三张账单表的来源、导入方法与对账注意事项。
+
+
+## 2. 表清单
+
+| 表名 | 来源 CSV | 用途 | 唯一键（防重复导入） |
+|---|---|---|---|
+| `myu_billing` | `myu_logs_export_YYYY-MM-DD.csv`（13 列，无引号） | myu 平台消费账单（含视频模型） | `(log_id, log_time)` |
+| `me_billing` | `me-h3-api-usage.csv`（9 列，无引号） | MiniMax H3 API 积分用量 | `request_id`（单列唯一） |
+| `jt_billing` | `jtokener_usage-logs-*.csv`（17 列，全字段带引号） | jtokener 平台用量明细 | `(request_id, log_time)` |
+
+三张表均含 `bigserial` 主键 `id` 与 `log_time`/`cost_time` 普通索引。重复执行导入不会产生重复数据，但**同一文件重复导入会因唯一键冲突整体失败**（见下文 COPY 原子性）。
+
+## 3. 导入方法
+
+统一模式：读 `.env` 取 `DB_URL` → perl 去掉 BOM 和 `¥` 前缀 → `\copy` 管道导入。以 `jt_billing` 为例：
+
+```bash
+cd "$(dirname "$0")"
+DB_URL=$(sed -n 's/^DB_URL=//p' .env)
+
+perl -CSD -pe 's/\x{FEFF}//; s/[\x{FFE5}\x{A5}]//g' /path/to/jtokener_usage-logs.csv \
+| psql "$DB_URL" -c "\copy jt_billing (log_time, type, username, token_name, group_name, model, channel, stream, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost, duration, ip, request_id, detail) FROM STDIN WITH (FORMAT csv, HEADER true)"
+```
+
+列顺序必须与 CSV 列顺序一致。其他两表的列清单见各自表结构（`\d 表名`）。
+
+注意事项：
+
+- `jt_billing` 的 CSV 是**全字段带引号**格式，且「详情」字段内部含逗号，必须用 `FORMAT csv`（\copy 默认已按 CSV 处理引号），不要自行按逗号切分。
+- 三份 CSV 都带 UTF-8 BOM，必须先去掉，否则首列列名解析会失败。
+- `myu_billing` / `jt_billing` 的费用列带 `¥` / `￥` 前缀，导入前已用 perl 剥离（该符号不会出现在其他字段中）。
+- **COPY 是原子的**：任何一行出错（如唯一键冲突），整批回滚，表内不会留下半批数据。若导出的文件与库里已有数据重叠，需先改用 `INSERT ... ON CONFLICT DO NOTHING` 方式，或确认重复行可跳过后再导入。
+
+## 4. 数据语义与对账注意（重点）
+
+三个来源的「退款/冲正」记法**互不相同**，汇总时务必区分：
+
+| 表 | 退款记法 | 净支出计算 |
+|---|---|---|
+| `myu_billing` | 冲正行 `quota` 为**负数**，与原消费共用同一 `log_id`（时间差几秒） | `sum(quota)` 直接相加即可 |
+| `jt_billing` | 退款行 `cost` 为**正数**（`type='退款'`） | `sum(cost) filter (type='消耗') - sum(cost) filter (type='退款')` |
+| `me_billing` | `REFUNDED` 行金额**全为 0**，仅是失败标记，退款金额未体现在数据里 | `sum(total_cost) filter (status='SUCCEEDED')`，但需知它含未回冲的失败金额 |
+
+其他：
+
+- `myu_billing`.`log_id` 允许为 NULL：`type='系统'` 的行（如签到/赠送）没有平台日志ID。
+- `jt_billing`.`duration` 保留原始文本（如 `50s`），需要数值时在 SQL 里去 `s` 转换。
+- `jt_billing` 的唯一键含 `log_time`：若平台以同一请求ID补记多行（如消耗+退款），两行都能入库；纯重复导出则会被挡掉。
+
+## 5. 快速查询示例
+
+```sql
+-- jt_billing 当日净支出（退款为正数，需相减）
+SELECT round(sum(cost) FILTER (WHERE type='消耗'), 4)  AS consume,
+       round(sum(cost) FILTER (WHERE type='退款'), 4)  AS refund,
+       round(sum(cost) FILTER (WHERE type='消耗') - sum(cost) FILTER (WHERE type='退款'), 4) AS net
+FROM jt_billing;
+
+-- myu_billing 各令牌消费（冲正为负数，sum 即净值）
+SELECT token_name, round(sum(quota), 4) AS total FROM myu_billing GROUP BY token_name ORDER BY total DESC;
+
+-- me_billing 按接口汇总
+SELECT endpoint, count(*), round(sum(total_cost), 2) FROM me_billing GROUP BY endpoint;
+```
