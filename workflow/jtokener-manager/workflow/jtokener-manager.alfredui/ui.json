@@ -1,6 +1,18 @@
 {
   "variablesconfig": {
-    "DB_URL": {
+    "JTM_DB_ENDPOINT": {
+      "src": "variable",
+      "scriptenv": true
+    },
+    "JTM_DB_USERNAME": {
+      "src": "variable",
+      "scriptenv": true
+    },
+    "JTM_DB_PASSWORD": {
+      "src": "variable",
+      "scriptenv": true
+    },
+    "JTM_DB_NAME": {
       "src": "variable",
       "scriptenv": true
     }

@@ -5610,6 +5610,28 @@ async function queryBilling(databaseUrl, range) {
 // src/config.ts
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
+var workflowDatabaseVariables = ["JTM_DB_ENDPOINT", "JTM_DB_USERNAME", "JTM_DB_PASSWORD", "JTM_DB_NAME"];
+function workflowDatabaseUrl(environment) {
+  const endpoint = environment.JTM_DB_ENDPOINT?.trim();
+  const username = environment.JTM_DB_USERNAME?.trim();
+  const database = environment.JTM_DB_NAME?.trim() || "billing_token";
+  if (!endpoint || !username) {
+    throw new InputError("Complete Database IP:Port and Database Username in Workflow Configuration.");
+  }
+  let url;
+  try {
+    url = new URL(`postgresql://${endpoint}`);
+    if (!url.hostname || url.username || url.password || url.pathname && url.pathname !== "/" || url.search || url.hash) {
+      throw new Error();
+    }
+  } catch {
+    throw new InputError("Set Database IP:Port to a host and port without a protocol or database path.");
+  }
+  url.username = encodeURIComponent(username);
+  url.password = encodeURIComponent(environment.JTM_DB_PASSWORD ?? "");
+  url.pathname = `/${encodeURIComponent(database)}`;
+  return url.toString();
+}
 function loadDatabaseUrl(envFile, environment = process.env) {
   let fileEnvironment = {};
   if (envFile) {
@@ -5619,14 +5641,18 @@ function loadDatabaseUrl(envFile, environment = process.env) {
       throw new InputError("Unable to read the file specified by --env-file.");
     }
   }
-  const value = (environment.DB_URL ?? fileEnvironment.DB_URL)?.trim();
+  const settings = { ...fileEnvironment, ...environment };
+  if (workflowDatabaseVariables.some((key) => settings[key] !== void 0)) {
+    return workflowDatabaseUrl(settings);
+  }
+  const value = settings.DB_URL?.trim();
   try {
     const url = new URL(value ?? "");
     if (!["postgres:", "postgresql:"].includes(url.protocol) || !url.hostname || url.pathname.length <= 1) {
       throw new Error();
     }
   } catch {
-    throw new InputError("Set DB_URL to a PostgreSQL connection URL with a database name.");
+    throw new InputError("Configure database access in Workflow Configuration, or set DB_URL for standalone CLI use.");
   }
   return value;
 }
@@ -5714,7 +5740,7 @@ function reportFailed(message) {
 }
 
 // src/cli.ts
-var cli = new Command().name("jtokener-manager").description("Read-only JT, MYU and ME spending reports.").option("--env-file <path>", "Read DB_URL from an explicit environment file").exitOverride().configureOutput({ outputError: () => {
+var cli = new Command().name("jtokener-manager").description("Read-only JT, MYU and ME spending reports.").option("--env-file <path>", "Read database settings from an explicit environment file").exitOverride().configureOutput({ outputError: () => {
 } });
 cli.command("billing").description("Billing reports").command("summary").description("Summarize spending for an inclusive date range").option("--start <date>", "First date, YYYY-MM-DD").option("--end <date>", "Last included date, YYYY-MM-DD").addOption(new Option("--preset <range>", "Date shortcut in Asia/Shanghai").choices(presets).conflicts(["start", "end"])).addOption(new Option("--output-format <format>", "Response format").choices(["json", "ui"]).default("json")).action(async (_options, command) => {
   const options = command.optsWithGlobals();
@@ -5730,7 +5756,7 @@ try {
   else await cli.parseAsync(process.argv);
 } catch (error) {
   if (!(error instanceof CommanderError && error.exitCode === 0)) {
-    const message = error instanceof InputError || error instanceof CommanderError ? error.message : "Unable to query billing. Check DB_URL, database access and table availability.";
+    const message = error instanceof InputError || error instanceof CommanderError ? error.message : "Unable to query billing. Check database settings, access and table availability.";
     console.error(message);
     const args = process.argv.slice(2);
     const isUI = args.includes("--output-format=ui") || args.some((arg, i) => arg === "--output-format" && args[i + 1] === "ui");

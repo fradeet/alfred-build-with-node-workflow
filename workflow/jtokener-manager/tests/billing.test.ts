@@ -46,8 +46,50 @@ test('configuration is explicit, environment wins and invalid secrets are not ec
     assert.equal(loadDatabaseUrl(path, {}), 'postgresql://file:secret@localhost/filedb');
     assert.equal(loadDatabaseUrl(path, { DB_URL: 'postgresql://env:secret@localhost/envdb' }), 'postgresql://env:secret@localhost/envdb');
     assert.throws(() => loadDatabaseUrl(undefined, { DB_URL: 'secret-value' }), error => error instanceof Error && !error.message.includes('secret-value'));
-    assert.throws(() => loadDatabaseUrl(undefined, {}), /Set DB_URL/);
+    assert.throws(() => loadDatabaseUrl(undefined, {}), /Workflow Configuration/);
     assert.throws(() => loadDatabaseUrl(join(directory, 'missing'), {}), /Unable to read/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('workflow settings build the database URL and encode credentials without URL interpretation', () => {
+  const environment = {
+    JTM_DB_ENDPOINT: ' 127.0.0.1:5433 ', JTM_DB_USERNAME: ' user@name ',
+    JTM_DB_PASSWORD: ' p@ss%40:/?# ', JTM_DB_NAME: ' billing/token ',
+    DB_URL: 'postgresql://obsolete:secret@localhost/wrong',
+  };
+  const url = new URL(loadDatabaseUrl(undefined, environment));
+  assert.equal(url.hostname, '127.0.0.1');
+  assert.equal(url.port, '5433');
+  assert.equal(decodeURIComponent(url.username), 'user@name');
+  assert.equal(decodeURIComponent(url.password), ' p@ss%40:/?# ');
+  assert.equal(decodeURIComponent(url.pathname.slice(1)), 'billing/token');
+  const defaults = new URL(loadDatabaseUrl(undefined, { JTM_DB_ENDPOINT: '[::1]:5432', JTM_DB_USERNAME: 'postgres' }));
+  assert.equal(defaults.pathname, '/billing_token');
+  assert.equal(defaults.password, '');
+  for (const endpoint of ['postgresql://localhost:5432', 'user:secret@localhost:5432', 'localhost:5432/wrong', 'localhost:5432?password=secret']) {
+    assert.throws(() => loadDatabaseUrl(undefined, { ...environment, JTM_DB_ENDPOINT: endpoint }), error => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /Database IP:Port/);
+      assert.ok(!error.message.includes('secret'));
+      return true;
+    });
+  }
+  assert.throws(() => loadDatabaseUrl(undefined, { ...environment, JTM_DB_USERNAME: '' }), /Database Username/);
+});
+
+test('standalone environment files accept workflow settings while runtime settings take precedence', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'jt-workflow-config-'));
+  const path = join(directory, '.env');
+  try {
+    await writeFile(path, 'JTM_DB_ENDPOINT=localhost:5432\nJTM_DB_USERNAME=fileuser\nJTM_DB_PASSWORD=filepass\nJTM_DB_NAME=filedb\n');
+    const fromFile = new URL(loadDatabaseUrl(path, {}));
+    assert.equal(fromFile.username, 'fileuser');
+    assert.equal(fromFile.pathname, '/filedb');
+    const runtime = new URL(loadDatabaseUrl(path, { JTM_DB_ENDPOINT: 'localhost:5433', JTM_DB_USERNAME: 'runtime' }));
+    assert.equal(runtime.username, 'runtime');
+    assert.equal(runtime.port, '5433');
+    assert.equal(runtime.password, 'filepass');
+    assert.equal(runtime.pathname, '/filedb');
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

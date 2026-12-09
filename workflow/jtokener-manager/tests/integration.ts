@@ -13,6 +13,7 @@ import { promisify } from 'node:util';
 import postgres from 'postgres';
 import { queryBilling, type BillingReport } from '../src/billing.ts';
 import { controlIds, reportFailed } from '../src/feedback.ts';
+import { workflowDatabaseVariables } from '../src/config.ts';
 
 const execute = promisify(execFile);
 const artifact = fileURLToPath(new URL('../workflow/jtokener-manager.alfredui/', import.meta.url));
@@ -66,7 +67,15 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
     await cp(artifact, join(directory, 'report.alfredui'), { recursive: true });
     const packaged = join(directory, 'report.alfredui');
     const cli = join(packaged, 'scripts/cli.mjs');
-    const env = { PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, DB_URL: readerUrl, TZ: 'America/Los_Angeles' };
+    const definitionPath = fileURLToPath(new URL('../workflow/info.plist', import.meta.url));
+    const definition = JSON.parse((await execute('/usr/bin/plutil', ['-convert', 'json', '-o', '-', definitionPath])).stdout);
+    const defaults = Object.fromEntries(definition.userconfigurationconfig.map((entry: any) => [entry.variable, entry.config.default]));
+    for (const variable of workflowDatabaseVariables) assert.ok(variable in defaults, `Missing Workflow Configuration entry: ${variable}`);
+    const env = {
+      ...defaults,
+      PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, TZ: 'America/Los_Angeles',
+      JTM_DB_ENDPOINT: `127.0.0.1:${port}`, JTM_DB_USERNAME: 'billing_reader', JTM_DB_NAME: 'postgres',
+    };
     const run = async (args: string[]) => JSON.parse((await execute(cli, args, { env, cwd: directory })).stdout);
     const args = ['billing', 'summary', '--start', '2026-12-09', '--end', '2026-12-09'];
     let report: BillingReport;
@@ -104,7 +113,18 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         Object.values(value).forEach(walk);
       }
       walk(ui.window.root);
-      assert.deepEqual(ui.variablesconfig.DB_URL, { src: 'variable', scriptenv: true });
+      for (const variable of workflowDatabaseVariables) {
+        assert.deepEqual(ui.variablesconfig[variable], { src: 'variable', scriptenv: true });
+      }
+      assert.equal(ui.variablesconfig.DB_URL, undefined);
+      const keyword = definition.objects.find((object: any) => object.type === 'alfred.workflow.input.keyword');
+      assert.ok(keyword);
+      const connection = definition.connections[keyword.uid].find((link: any) => {
+        return definition.objects.some((object: any) => object.uid === link.destinationuid && object.type === 'alfred.workflow.userinterface.alfredui');
+      });
+      assert.ok(connection, 'Keyword must connect to the Alfred UI');
+      const uiObject = definition.objects.find((object: any) => object.uid === connection.destinationuid);
+      assert.equal(uiObject.config.path, 'jtokener-manager.alfredui');
       assert.ok(scripts.length > 4);
       const failed = JSON.parse(JSON.stringify(reportFailed('Example failure')));
       for (const id of Object.keys(failed.update.ids)) assert.ok(components.has(id));

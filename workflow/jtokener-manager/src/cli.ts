@@ -7,7 +7,7 @@ import { reportFailed, reportSucceeded } from './feedback.ts';
 
 const cli = new Command().name('jtokener-manager')
   .description('Read-only JT, MYU and ME spending reports.')
-  .option('--env-file <path>', 'Read DB_URL from an explicit environment file')
+  .option('--env-file <path>', 'Read database settings from an explicit environment file')
   .exitOverride().configureOutput({ outputError: () => {} });
 
 interface SummaryOptions {
@@ -42,7 +42,7 @@ try {
     // Database errors may contain credentials, hosts, query fragments or record
     // contents. Only expose our input errors or a fixed connection error.
     const message = error instanceof InputError || error instanceof CommanderError
-      ? error.message : 'Unable to query billing. Check DB_URL, database access and table availability.';
+      ? error.message : 'Unable to query billing. Check database settings, access and table availability.';
     console.error(message);
     // Recognize the requested UI format even when argument parsing failed.
     const args = process.argv.slice(2);

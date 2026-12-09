@@ -33,17 +33,22 @@ workflow/
 
 ## 在 Alfred 中接入
 
-按仓库现有方式同步 `workflow/` 运行目录，在 Alfred 编辑器里配置：
+按仓库现有方式同步 `workflow/` 运行目录，在 Alfred 的 **Workflow Configuration** 中填写：
 
-1. 在工作流变量中设置 `DB_URL`，使用与本地 `.env` 相同的 PostgreSQL 连接地址；不把地址写入 UI JSON 或脚本参数。
-2. 添加 **Alfred UI** 对象，文件路径为 `jtokener-manager.alfredui`。建议选择 **Launch Externally**。
-3. 添加 Keyword 输入（建议 `jtbill`，无参数），连接到该 Alfred UI 对象。
+| 配置项 | 变量 | 说明 |
+| --- | --- | --- |
+| Database IP:Port | `JTM_DB_ENDPOINT` | 必填，例如 `127.0.0.1:5432`，不包含协议或数据库路径 |
+| Database Username | `JTM_DB_USERNAME` | 必填，数据库用户名 |
+| Database Password | `JTM_DB_PASSWORD` | 可留空，数据库密码 |
+| Database Name | `JTM_DB_NAME` | 数据库名称，默认为 `billing_token` |
 
-当前 `info.plist` 仍为空白工作流；构建不生成节点、安装工作流或覆盖 Alfred 编辑器中的配置。`.env` 位于运行目录之外，构建不会复制它，Alfred 也不会自动加载它。
+配置项已定义在 `info.plist` 的 `userconfigurationconfig` 中，UI 导入同名变量并传给脚本。无需手动添加环境变量或编辑 `.env`；用户名和密码中的特殊字符会在内部构建连接地址时正确编码。
+
+工作流已配置 Keyword **`jyb`** → Alfred UI，路径为 `jtokener-manager.alfredui`，以独立窗口启动。构建不覆盖 Alfred 编辑器维护的节点和配置。`.env` 位于运行目录之外，构建不会复制它，Alfred 也不会自动加载它。
 
 ## CLI
 
-本地查询显式指定环境文件；已有环境变量优先于文件。未指定 `--env-file` 时只读取环境变量 `DB_URL`。
+本地查询可显式指定环境文件，示例见 `.env.example`；已有环境变量优先于文件中的同名字段。未指定 `--env-file` 时只读取环境变量。优先使用与工作流配置相同的 `JTM_DB_*` 字段；为兼容已有开发配置，在未提供任何 `JTM_DB_*` 字段时仍支持 `DB_URL`。这些环境文件仅用于独立 CLI 开发。
 
 ```sh
 workflow/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \

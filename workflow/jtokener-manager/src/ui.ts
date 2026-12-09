@@ -1,6 +1,7 @@
 import type { Action, ChildConstraints, Label, SchemaAlfredUI, ViewFor } from 'alfred-ui-types/schema';
 import { loading } from './feedback.ts';
 import type { Preset } from './dates.ts';
+import { workflowDatabaseVariables } from './config.ts';
 
 export function queryActions(preset?: Preset): readonly Action[] {
   return [
@@ -77,7 +78,7 @@ for (const [index, channel] of (['jt', 'myu', 'me'] as const).entries()) {
 }
 
 export const ui = {
-  variablesconfig: { DB_URL: { src: 'variable', scriptenv: true } },
+  variablesconfig: Object.fromEntries(workflowDatabaseVariables.map(name => [name, { src: 'variable', scriptenv: true } as const])),
   window: {
     title: 'Jtokener Spending',
     size: { width: 940, height: 600 },
