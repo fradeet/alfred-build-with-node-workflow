@@ -111,6 +111,7 @@ for (const [index, channel] of (['jt', 'myu', 'me'] as const).entries()) {
 
 export const ui = {
   variablesconfig: Object.fromEntries(workflowDatabaseVariables.map(name => [name, { src: 'variable', scriptenv: true } as const])),
+  iconpath: '../icon.png',
   window: {
     title: 'Jtokener Spending',
     size: { width: 940, height: 710 },
