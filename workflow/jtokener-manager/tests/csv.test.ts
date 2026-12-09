@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { csvHeaders, parseBillingCsv, readBillingCsv } from '../src/csv.ts';
+import { csvRecord, csvText } from './csv-fixtures.ts';
+
+test('CSV parser preserves quoted text, BOM, monetary precision and channel-specific mappings', () => {
+  const jt = parseBillingCsv('jt', csvText('jt', [csvRecord('jt')]) + '\r\n');
+  assert.equal(jt.channel, 'jt');
+  if (jt.channel !== 'jt') throw new Error();
+  assert.equal(jt.rows[0]!.detail, 'quoted, "detail"\nsecond line');
+  assert.equal(jt.rows[0]!.cost, '1.005000');
+  assert.equal(jt.rows[0]!.input_tokens, 12);
+  assert.equal(jt.rows[0]!.stream, '是');
+  assert.equal(jt.rows[0]!.ip, '');
+  const myu = parseBillingCsv('myu', csvText('myu', [csvRecord('myu', { '平台日志ID': '', '类型': '系统', '令牌名称': '' })]));
+  if (myu.channel !== 'myu') throw new Error();
+  assert.equal(myu.rows[0]!.log_id, null);
+  assert.equal(myu.rows[0]!.token_name, null);
+  assert.equal(myu.rows[0]!.quota, '-0.500000');
+  assert.equal(myu.rows[0]!.input_tokens_uncached, 7);
+  const me = parseBillingCsv('me', csvText('me', [csvRecord('me')]));
+  if (me.channel !== 'me') throw new Error();
+  assert.equal(me.rows[0]!.status, 'REFUNDED');
+  assert.equal(me.rows[0]!.total_cost, '25.50');
+});
+
+test('headers are mapped by name, reject wrong channel/duplicate headers, and empty files are explicit', () => {
+  assert.deepEqual(parseBillingCsv('me', csvText('me', [csvRecord('me')], [...csvHeaders.me].reverse())),
+    parseBillingCsv('me', csvText('me', [csvRecord('me')])));
+  assert.throws(() => parseBillingCsv('myu', csvText('jt', [csvRecord('jt')])), /headers do not match/);
+  assert.throws(() => parseBillingCsv('me', csvText('me', [csvRecord('me')], [...csvHeaders.me.slice(0, -1), csvHeaders.me[0]])), /headers do not match/);
+  assert.throws(() => parseBillingCsv('jt', csvText('jt', [])), /no billing records/);
+  assert.throws(() => parseBillingCsv('jt', ''), /no billing records/);
+});
+
+test('invalid amounts, timestamps, counters and missing request IDs fail before insertion without echoing record values', () => {
+  for (const overrides of [
+    { '费用': '¥1.0000001' }, { '费用': '¥1000000.00' }, { '费用': '1e5' },
+    { '时间': '2026-02-30 12:00:00' }, { '时间': '2026-12-12 24:00:00' },
+    { '输入 Token': '2147483648' }, { '输出 Token': '-1' }, { '请求 ID': '' },
+  ]) {
+    assert.throws(() => parseBillingCsv('jt', csvText('jt', [csvRecord('jt'), csvRecord('jt', overrides)])), /CSV record 2/);
+  }
+  assert.throws(() => parseBillingCsv('jt', csvText('jt', [csvRecord('jt')]) + '"private-record-value'), error => {
+    assert.ok(error instanceof Error);
+    assert.match(error.message, /Invalid CSV structure/);
+    assert.ok(!error.message.includes('private-record-value'));
+    return true;
+  });
+});
+
+test('file input accepts spaces and Unicode paths and rejects invalid UTF-8 or missing files', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'jt-csv-'));
+  const file = join(directory, '账单 "test".csv');
+  try {
+    await writeFile(file, csvText('me', [csvRecord('me')]));
+    assert.equal((await readBillingCsv('me', file)).rows.length, 1);
+    await writeFile(file, Buffer.from([0xff, 0xfe, 0x61]));
+    await assert.rejects(readBillingCsv('me', file), /UTF-8/);
+    await assert.rejects(readBillingCsv('me', join(directory, 'missing')), /Unable to read/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});

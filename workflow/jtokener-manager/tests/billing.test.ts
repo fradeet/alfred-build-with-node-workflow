@@ -95,7 +95,7 @@ test('standalone environment files accept workflow settings while runtime settin
 
 test('built CLI handles help and rejects invalid commands with the correct output contract', async () => {
   const env = { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` };
-  for (const args of [[], ['--help'], ['billing', '--help'], ['billing', 'summary', '--help']]) {
+  for (const args of [[], ['--help'], ['billing', '--help'], ['billing', 'summary', '--help'], ['billing', 'import', '--help']]) {
     const result = await execute(cli, args, { env });
     assert.match(result.stdout, /Usage:/);
     assert.equal(result.stderr, '');
@@ -108,6 +108,8 @@ test('built CLI handles help and rejects invalid commands with the correct outpu
     ['billing', 'summary', '--preset', 'today', '--output-format', 'invalid'],
     ['billing', 'summary', '--preset', 'today', 'extra'],
     ['billing', 'summary', '--unknown'], ['unknown'],
+    ['billing', 'import'], ['billing', 'import', '--channel', 'jt'],
+    ['billing', 'import', '--channel', 'invalid', '--file', '/tmp/example.csv'],
   ]) {
     await assert.rejects(execute(cli, args, { env }), (error: unknown) => {
       const result = error as Error & { code: number; stdout: string; stderr: string };

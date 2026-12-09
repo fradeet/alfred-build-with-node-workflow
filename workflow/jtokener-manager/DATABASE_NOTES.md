@@ -12,9 +12,13 @@
 | `me_billing` | `me-h3-api-usage.csv`（9 列，无引号） | MiniMax H3 API 积分用量 | `request_id`（单列唯一） |
 | `jt_billing` | `jtokener_usage-logs-*.csv`（17 列，全字段带引号） | jtokener 平台用量明细 | `(request_id, log_time)` |
 
-三张表均含 `bigserial` 主键 `id` 与 `log_time`/`cost_time` 普通索引。重复执行导入不会产生重复数据，但**同一文件重复导入会因唯一键冲突整体失败**（见下文 COPY 原子性）。
+三张表均含 `bigserial` 主键 `id` 与 `log_time`/`cost_time` 普通索引。下方直接 COPY 遇到唯一键冲突会整批失败；MYU 的空 `log_id` 不受普通唯一索引去重保护，直接 COPY 可能重复导入系统记录。工作流 CSV 导入使用冲突跳过及空日志 ID 的完整记录去重。
 
 ## 3. 导入方法
+
+日常导入使用工作流界面底部的渠道 picker 和 **Import CSV…**：JT、MYU、ME 分别写入对应表，先校验完整 CSV，再在一个事务中分批写入，已有记录跳过。也可使用 `billing import --channel jt|myu|me --file <path> --output-format json`；配置读取方式与花费查询相同。数据库账户还需 INSERT 和序列 USAGE 权限，详见 [README](README.md#csv-导入)。
+
+下方保留手动 COPY 方式供数据库维护使用。
 
 统一模式：读 `.env` 取 `DB_URL` → perl 去掉 BOM 和 `¥` 前缀 → `\copy` 管道导入。以 `jt_billing` 为例：
 

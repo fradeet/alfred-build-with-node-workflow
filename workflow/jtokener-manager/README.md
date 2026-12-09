@@ -2,6 +2,8 @@
 
 使用 Alfred 原生 UI 按日期区间查看 **JT、MYU、ME 三个渠道**的消费、退款／冲正、人民币净支出与合计。打开界面自动查询今天；支持输入 `YYYY-MM-DD`，或选择 Today、Yesterday、Last 7 days、This month。回车或 `⌘R` 查询当前输入的区间。
 
+支持从界面选择渠道并导入对应的 CSV 账单，成功后刷新当前日期区间的花费。
+
 需要 Node.js 24+、支持 Alfred UI Toolkit 的 Alfred / Powerpack，以及 PostgreSQL 账单数据库。Node.js 必须在 Alfred 的 PATH 中；运行时不依赖 pnpm、psql 或仓库的 node_modules。
 
 ## 构建和测试
@@ -62,6 +64,34 @@ workflow/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
 
 预设值：`today`、`yesterday`、`last7days`、`month`；其中 `month` 表示本月 1 日至今天。`--preset` 与 `--start` / `--end` 互斥。JSON 报告默认输出原始精度的金额字符串；`--output-format ui` 输出 Alfred JSON Actions，供 UI 脚本使用。
 
+## CSV 导入
+
+1. 在界面底部的 **Import channel** picker 中选择 JT、MYU 或 ME。
+2. 点击 **Import CSV…**，在原生文件对话框中选择该渠道导出的 CSV，点击 **Import** 开始写入；取消选择不会执行导入。
+3. 导入完成后显示新增记录数与重复跳过数，并自动刷新当前日期区间。导入文件覆盖的日期不受当前查询区间限制；若要查看其他日期的花费，调整区间后查询。
+
+支持的格式与样例：
+
+| 渠道 | 文件示例 | 重复记录识别 |
+| --- | --- | --- |
+| JT | `jtokener_usage-logs-20261209-20261209.csv` | `request_id` + `log_time`，同一请求后续补记的退款可分别入库 |
+| MYU | `myu_logs_export_2026-12-09.csv` | `log_id` + `log_time`；空日志 ID 的系统记录按完整记录比较 |
+| ME | `me-h3-api-usage.csv` | `request_id` |
+
+导入先校验整份 UTF-8 CSV 的表头、字段数、日期、整数与金额精度，再通过 Kysely 在单个事务内分批写入。支持 UTF-8 BOM、带引号的逗号和换行、`¥` / `￥` 金额前缀；按表头名称映射字段，允许列顺序改变。渠道与表头不匹配时拒绝导入。已有记录跳过，不覆盖修改；数据库写入失败时整份文件的记录回滚。工作流按渠道串行导入，以处理 MYU 空日志 ID 记录的并发去重。
+
+使用工作流中配置的数据库账户；导入需要三张账单表的 **SELECT、INSERT** 权限，以及对应 bigserial 序列的 **USAGE** 权限。花费查询仍使用只读连接，只有导入操作使用可写连接。若导入已提交但花费刷新失败，界面保留导入成功提示，并提示重新查询。
+
+独立 CLI 也支持导入：
+
+```sh
+workflow/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
+  --env-file workflow/jtokener-manager/.env \
+  billing import --channel jt --file "/path/to/jtokener_usage-logs.csv" --output-format json
+```
+
+JSON 返回 `channel`、`records`、`inserted`、`skipped`；失败时退出码为 1，错误写 stderr，JSON 模式不向 stdout 输出错误文本。
+
 ## 金额与日期口径
 
 | 渠道 | 消费 | 退款／冲正 | 净支出 |
@@ -70,17 +100,19 @@ workflow/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
 | MYU | `type='消费'` 中正数 `quota` 合计 | 同类型负数 `quota` 的绝对值合计 | 消费减冲正；系统赠送不计入 |
 | ME | 所有状态的 `total_cost` 积分合计 × `0.0099` | 金额固定为 0；`REFUNDED` 只统计状态笔数 | 等于换算后的消费 |
 
-三个渠道对应三张表；`jt_billing.channel` 是 JT 内部细分维度，第一版不按它分组。数据来自已经导入的账单，不会自动从渠道平台同步。
+三个渠道对应三张表；`jt_billing.channel` 是 JT 内部细分维度，第一版不按它分组。数据来自导入的账单，不会自动从渠道平台同步。
 
 当前三张表的时间列均为 `timestamp without time zone`。本工作流按 Asia/Shanghai 的本地账单日期解释这些值，快捷区间也固定使用此时区；若未来导入的文件使用其他时区，应先统一导入规则。查询从开始日零点起，到结束日次日零点前，包含结束当天全部记录。
 
 数据库用 NUMERIC 计算并汇总，ME 先汇总积分再换算；CLI 保留十进制字符串，UI 在最终展示时四舍五入到两位。悬停金额可以查看原始精度，合计也先精确相加再舍入。没有账单时显示三个零金额渠道与明确提示；查询失败清空旧结果并恢复查询按钮。
 
-查询只执行 SELECT，连接设置为只读；数据库账户只需连接权限、public schema 的 USAGE 和三张账单表的 SELECT 权限。连接超时为 5 秒，语句超时为 10 秒；不缓存、不轮询、不输出原始数据库错误或连接凭据。
+花费查询只执行 SELECT，连接设置为只读；仅查询时数据库账户只需连接权限、public schema 的 USAGE 和三张账单表的 SELECT 权限。连接超时为 5 秒，语句超时为 10 秒；不缓存、不轮询、不输出原始数据库错误、CSV 原始行或连接凭据。
 
-数据库访问使用 **Kysely + pg**：`src/database.ts` 定义账单查询所需的表字段类型和只读连接池，`src/billing.ts` 使用类型化查询构建器生成 CTE、UNION ALL、条件聚合与窗口合计。三个渠道仍在单条 SQL 中汇总，动态值由 Kysely 参数化；NUMERIC 保持十进制字符串，不转换为 JavaScript 浮点数。查询结束后销毁连接池。构建会捆绑 Kysely、pg 及所需依赖，并收集实际打包依赖的许可证。
+数据库访问使用 **Kysely + pg**：`src/database.ts` 定义账单字段类型和连接池，默认只读；导入显式创建可写连接。`src/billing.ts` 使用类型化查询构建器生成 CTE、UNION ALL、条件聚合与窗口合计；`src/csv.ts` 使用 csv-parse 解析和校验 CSV，`src/import.ts` 负责事务写入及去重。三个渠道在单条 SQL 中汇总，动态值由 Kysely 参数化；NUMERIC 保持十进制字符串，不转换为 JavaScript 浮点数。操作结束后销毁连接池。构建会捆绑所需依赖，并收集实际打包依赖的许可证。
 
 ## 验证记录
+
+CSV 导入：构建、类型检查、11 项基础测试及 PostgreSQL 集成测试的 10 项业务场景通过。覆盖三渠道字段映射、重复导入、MYU 空日志 ID 并发去重、重叠文件、JT 退款补记、第二批写入失败回滚、只读账户拒绝导入，以及原生文件对话框回调的实际 picker / 文件参数和导入后花费刷新。用户提供的三份样例均通过解析校验：JT 116 条、ME 651 条、MYU 33 条；未写入真实账单库。Alfred 内的 picker 和文件对话框仍需手动实测。
 
 引入 Kysely 后，构建、类型检查、7 项基础测试及 PostgreSQL 集成测试的 5 项业务场景通过。集成测试使用新的 pg 驱动和实际 Kysely 连接验证只读设置，并从仓库外的独立目录直接运行打包脚本，确认无需运行时安装依赖。固定账单夹具的原始精度金额、退款计算及日期边界与迁移前一致。
 

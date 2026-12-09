@@ -1,13 +1,18 @@
 import type { ComponentUpdate, JSONActions } from 'alfred-ui-types/schema';
 import { channels, type BillingReport } from './billing.ts';
 import { formatCny, formatDecimal } from './money.ts';
+import type { ImportResult } from './import.ts';
 
 export const controlIds = [
   'startDate', 'endDate', 'queryButton', 'todayButton', 'yesterdayButton', 'last7daysButton', 'monthButton',
+  'importChannel', 'importButton',
 ] as const;
 
 function controls(enabled: boolean): Record<string, ComponentUpdate> {
-  return Object.fromEntries(controlIds.map(id => [id, { enabled }]));
+  return {
+    ...Object.fromEntries(controlIds.map(id => [id, { enabled }])),
+    importButton: { enabled, text: 'Import CSV…' },
+  };
 }
 
 function clearedAmounts(): Record<string, ComponentUpdate> {
@@ -32,7 +37,7 @@ export function loading(): JSONActions {
   } } };
 }
 
-export function reportSucceeded(report: BillingReport): JSONActions {
+export function reportSucceeded(report: BillingReport) {
   const ids: Record<string, ComponentUpdate> = {
     ...controls(true),
     queryButton: { enabled: true, text: 'Query' },
@@ -60,7 +65,7 @@ export function reportSucceeded(report: BillingReport): JSONActions {
     text: records === 0n ? 'No billing records in this date range.' : `${records.toLocaleString('en-US')} billing records · Amounts rounded for display.`,
     colour: 'secondaryLabelColor',
   };
-  return { update: { ids } };
+  return { update: { ids } } satisfies JSONActions;
 }
 
 export function reportFailed(message: string): JSONActions {
@@ -69,5 +74,37 @@ export function reportFailed(message: string): JSONActions {
     queryButton: { enabled: true, text: 'Query' },
     resultRange: { text: 'No current results' },
     status: { text: message, colour: 'systemRedColor' },
+  } } };
+}
+
+export function importStarted(): JSONActions {
+  return { update: { ids: {
+    ...controls(false),
+    importButton: { enabled: false, text: 'Importing…' },
+    importStatus: { text: 'Validating and importing the selected CSV…', colour: 'secondaryLabelColor' },
+  } } };
+}
+
+export function importCompleted(result: ImportResult, report?: BillingReport): JSONActions {
+  const base = report ? reportSucceeded(report) : {
+    update: { ids: {
+      ...controls(true), ...clearedAmounts(),
+      resultRange: { text: 'Query to refresh spending' },
+      status: { text: 'Import complete. Query a valid date range to refresh spending.', colour: 'secondaryLabelColor' },
+    } },
+  } satisfies JSONActions;
+  return { update: { ids: {
+    ...base.update.ids,
+    importStatus: {
+      text: `${result.channel.toUpperCase()}: imported ${result.inserted} of ${result.records} records · ${result.skipped} duplicates skipped.`,
+      colour: 'secondaryLabelColor',
+    },
+  } } };
+}
+
+export function importFailed(message: string): JSONActions {
+  return { update: { ids: {
+    ...controls(true),
+    importStatus: { text: message, colour: 'systemRedColor' },
   } } };
 }

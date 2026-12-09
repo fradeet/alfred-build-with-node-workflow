@@ -3,7 +3,7 @@
 // pg_ctl on PATH; run separately with pnpm run test:integration.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -16,6 +16,8 @@ import { queryBilling, type BillingReport } from '../src/billing.ts';
 import { controlIds, reportFailed } from '../src/feedback.ts';
 import { workflowDatabaseVariables } from '../src/config.ts';
 import { createDatabase } from '../src/database.ts';
+import { importBillingCsv } from '../src/import.ts';
+import { csvRecord, csvText } from './csv-fixtures.ts';
 
 const execute = promisify(execFile);
 const artifact = fileURLToPath(new URL('../workflow/jtokener-manager.alfredui/', import.meta.url));
@@ -38,10 +40,22 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
     started = true;
     admin = new Pool({ connectionString: url, max: 1 });
     await admin.query(`
-      CREATE TABLE public.jt_billing (log_time timestamp, type text, cost numeric(12,6));
-      CREATE TABLE public.myu_billing (log_time timestamp, type text, quota numeric(12,6));
-      CREATE TABLE public.me_billing (cost_time timestamp, status text, total_cost numeric(12,2));
-      INSERT INTO jt_billing VALUES
+      CREATE TABLE public.jt_billing (
+        id bigserial PRIMARY KEY, log_time timestamp, type text, username text, token_name text, group_name text,
+        model text, channel text, stream text, input_tokens integer, output_tokens integer, cache_read_tokens integer,
+        cache_write_tokens integer, cost numeric(12,6), duration text, ip text, request_id text, detail text,
+        UNIQUE (request_id, log_time)
+      );
+      CREATE TABLE public.myu_billing (
+        id bigserial PRIMARY KEY, log_time timestamp, log_id text, username text, token_name text, group_name text,
+        type text, model text, input_tokens integer, input_tokens_uncached integer, output_tokens integer,
+        cache_hit_tokens integer, cache_creation_tokens integer, quota numeric(12,6), UNIQUE (log_id, log_time)
+      );
+      CREATE TABLE public.me_billing (
+        id bigserial PRIMARY KEY, request_id text UNIQUE, api_key text, endpoint text, input_cost numeric(12,2),
+        output_cost numeric(12,2), total_cost numeric(12,2), cost_time timestamp, status text, reason text
+      );
+      INSERT INTO jt_billing (log_time,type,cost) VALUES
         ('2026-12-08 23:59:59', '消耗', 999),
         ('2026-12-09 00:00:00', '消耗', 1.000001),
         ('2026-12-09 12:00:00', '消耗', 2.000002),
@@ -49,12 +63,12 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         ('2026-12-09 23:59:59.999999', '消耗', 0.004999),
         ('2026-12-10 00:00:00', '消耗', 500),
         ('2026-12-09 15:00:00', '系统', 100);
-      INSERT INTO myu_billing VALUES
+      INSERT INTO myu_billing (log_time,type,quota) VALUES
         ('2026-12-09 00:00:00', '消费', 2.123456),
         ('2026-12-09 12:00:00', '消费', -0.1),
         ('2026-12-09 12:00:00', '系统', 999),
         ('2026-12-10 00:00:00', '消费', 500);
-      INSERT INTO me_billing VALUES
+      INSERT INTO me_billing (cost_time,status,total_cost) VALUES
         ('2026-12-09 00:00:00', 'SUCCEEDED', 100.00),
         ('2026-12-09 12:00:00', 'REFUNDED', 0),
         ('2026-12-09 12:01:00', 'REFUNDED', 25.50),
@@ -64,6 +78,11 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       GRANT CONNECT ON DATABASE postgres TO billing_reader;
       GRANT USAGE ON SCHEMA public TO billing_reader;
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO billing_reader;
+      CREATE ROLE billing_importer LOGIN;
+      GRANT CONNECT ON DATABASE postgres TO billing_importer;
+      GRANT USAGE ON SCHEMA public TO billing_importer;
+      GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA public TO billing_importer;
+      GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO billing_importer;
     `);
     const readerUrl = url.replace('workflow_test@', 'billing_reader@');
     await cp(artifact, join(directory, 'report.alfredui'), { recursive: true });
@@ -96,7 +115,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.equal(Number(empty.totalCny), 0);
       assert.equal(empty.channels.length, 3);
       for (const row of empty.channels) assert.equal(row.records, '0');
-      await admin!.query("INSERT INTO jt_billing VALUES ('2026-12-11', '退款', 5)");
+      await admin!.query("INSERT INTO jt_billing (log_time,type,cost) VALUES ('2026-12-11', '退款', 5)");
       const refunds = await queryBilling(readerUrl, { start: '2026-12-11', end: '2026-12-11' });
       assert.equal(Number(refunds.totalCny), -5);
       assert.equal(Number(refunds.channels[0]!.consumedCny), 0);
@@ -130,7 +149,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.ok(scripts.length > 4);
       const failed = JSON.parse(JSON.stringify(reportFailed('Example failure')));
       for (const id of Object.keys(failed.update.ids)) assert.ok(components.has(id));
-      for (const script of scripts) {
+      for (const script of scripts.filter(script => script.args[1] === 'summary')) {
         assert.equal(script.src, 'scripts/cli.mjs');
         assert.equal(script.async, true);
         const resolved = script.args.map((arg: string) => arg.replace('{value:startDate.text}', '2026-12-09').replace('{value:endDate.text}', '2026-12-09'));
@@ -151,6 +170,101 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         const { rows: [setting] } = await sql<{ default_transaction_read_only: string }>`SHOW default_transaction_read_only`.execute(limited);
         assert.equal(setting!.default_transaction_read_only, 'on');
       } finally { await limited.destroy(); }
+    });
+    const writerUrl = url.replace('workflow_test@', 'billing_importer@');
+    await t.test('imports all channels with exact decimals and skips duplicates, including NULL MYU log IDs', async () => {
+      for (const channel of ['jt', 'myu', 'me'] as const) {
+        const record = csvRecord(channel);
+        const rows = channel === 'myu'
+          ? [record, csvRecord('myu', { '平台日志ID': '', '类型': '系统', '额度': '¥0.086687', '令牌名称': '' })]
+          : [record, record];
+        const file = join(directory, `${channel} billing.csv`);
+        await writeFile(file, csvText(channel, rows));
+        const first = await importBillingCsv(writerUrl, channel, file);
+        assert.equal(first.inserted, channel === 'myu' ? 2 : 1);
+        const second = await importBillingCsv(writerUrl, channel, file);
+        assert.equal(second.inserted, 0);
+        assert.equal(second.skipped, rows.length);
+      }
+      const report = await queryBilling(readerUrl, { start: '2026-12-12', end: '2026-12-12' });
+      assert.equal(report.totalCny, '0.757450');
+      assert.equal(report.channels[0]!.netCny, '1.005000');
+      assert.equal(report.channels[1]!.netCny, '-0.500000');
+      assert.equal(report.channels[2]!.netCny, '0.252450');
+      const { rows: [stored] } = await admin!.query("SELECT detail, input_tokens FROM jt_billing WHERE request_id='jt-test'");
+      assert.equal(stored.detail, 'quoted, "detail"\nsecond line');
+      assert.equal(stored.input_tokens, 12);
+    });
+    await t.test('concurrent NULL-ID MYU imports do not duplicate system records', async () => {
+      const file = join(directory, 'concurrent.csv');
+      await writeFile(file, csvText('myu', [csvRecord('myu', { '平台日志ID': '', '用户名': 'concurrent-user', '类型': '系统' })]));
+      const results = await Promise.all([importBillingCsv(writerUrl, 'myu', file), importBillingCsv(writerUrl, 'myu', file)]);
+      assert.equal(results.reduce((sum, result) => sum + result.inserted, 0), 1);
+    });
+    await t.test('same JT request can retain a later refund and overlapping imports add only new records', async () => {
+      const file = join(directory, 'overlap.csv');
+      await writeFile(file, csvText('jt', [csvRecord('jt'), csvRecord('jt', { '时间': '2026-12-12 12:01:00', '类型': '退款', '费用': '¥0.500000' })]));
+      const result = await importBillingCsv(writerUrl, 'jt', file);
+      assert.deepEqual(result, { channel: 'jt', records: 2, inserted: 1, skipped: 1 });
+    });
+    await t.test('later batch failure rolls back earlier inserts and a read-only account cannot import', async () => {
+      const file = join(directory, 'rollback.csv');
+      await admin!.query("ALTER TABLE me_billing ADD CONSTRAINT reject_test_import CHECK (endpoint <> 'reject-import')");
+      const records = Array.from({ length: 251 }, (_, index) => csvRecord('me', {
+        '任务 / 请求ID': `rollback-${index}`, '消费接口': index === 250 ? 'reject-import' : '/test',
+      }));
+      await writeFile(file, csvText('me', records));
+      await assert.rejects(importBillingCsv(writerUrl, 'me', file));
+      const { rows: [row] } = await admin!.query("SELECT count(*) FROM me_billing WHERE request_id LIKE 'rollback-%'");
+      assert.equal(row.count, '0');
+      await assert.rejects(importBillingCsv(readerUrl, 'me', file));
+      await admin!.query('ALTER TABLE me_billing DROP CONSTRAINT reject_test_import');
+    });
+    await t.test('native file-dialog callback passes actual picker value and file path to the standalone import CLI', async () => {
+      const ui = JSON.parse(await readFile(join(packaged, 'ui.json'), 'utf8'));
+      let importButton: any;
+      const components = new Map<string, any>();
+      function walk(value: any): void {
+        if (!value || typeof value !== 'object') return;
+        if (value.id) components.set(value.id, value);
+        if (value.id === 'importButton') importButton = value;
+        Object.values(value).forEach(walk);
+      }
+      walk(ui.window.root);
+      assert.deepEqual(components.get('importChannel').items.map((item: any) => item.value), ['jt', 'myu', 'me']);
+      const dialog = importButton.events[0].action.src.opendialog;
+      assert.equal(dialog.multiselect, false);
+      assert.equal(dialog.setvariable, 'import_file');
+      assert.deepEqual(dialog.filetypes, ['public.comma-separated-values-text']);
+      const callback = dialog.action.find((action: any) => action.type === 'script');
+      assert.equal(callback.src, 'scripts/cli.mjs');
+      const file = join(directory, '账单 "with spaces".csv');
+      await writeFile(file, csvText('jt', [csvRecord('jt', { '请求 ID': 'ui-import' })]));
+      const replacements: Record<string, string> = {
+        '{value:importChannel.selected.value}': 'jt', '{var:import_file}': file,
+        '{value:startDate.text}': '2026-12-09', '{value:endDate.text}': '2026-12-09',
+      };
+      const actualArgs = callback.args.map((arg: string) => replacements[arg] ?? arg);
+      const importEnv = { ...env, JTM_DB_USERNAME: 'billing_importer' };
+      const result = JSON.parse((await execute(cli, actualArgs, { env: importEnv, cwd: directory })).stdout);
+      assert.match(result.update.ids.importStatus.text, /imported 1 of 1/);
+      assert.equal(result.update.ids.totalAmount.text, '¥5.97');
+      for (const id of controlIds) assert.equal(result.update.ids[id].enabled, true);
+      for (const id of Object.keys(result.update.ids)) assert.ok(components.has(id));
+      const repeat = JSON.parse((await execute(cli, actualArgs, { env: importEnv, cwd: directory })).stdout);
+      assert.match(repeat.update.ids.importStatus.text, /imported 0 of 1.*1 duplicates skipped/);
+      const jsonArgs = [...actualArgs];
+      jsonArgs[jsonArgs.indexOf('--output-format') + 1] = 'json';
+      const json = JSON.parse((await execute(cli, jsonArgs, { env: importEnv, cwd: directory })).stdout);
+      assert.deepEqual(json, { channel: 'jt', records: 1, inserted: 0, skipped: 1 });
+      await assert.rejects(execute(cli, actualArgs, { env, cwd: directory }), (error: unknown) => {
+        const failure = error as Error & { code: number; stdout: string };
+        assert.equal(failure.code, 1);
+        const failed = JSON.parse(failure.stdout);
+        assert.match(failed.update.ids.importStatus.text, /CSV import failed/);
+        for (const id of controlIds) assert.equal(failed.update.ids[id].enabled, true);
+        return true;
+      });
     });
     await t.test('empty UI results are explicit and database failures clear stale amounts without exposing connection details', async () => {
       const empty = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);

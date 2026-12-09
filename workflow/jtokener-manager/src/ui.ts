@@ -1,5 +1,5 @@
 import type { Action, ChildConstraints, Label, SchemaAlfredUI, ViewFor } from 'alfred-ui-types/schema';
-import { loading } from './feedback.ts';
+import { importStarted, loading } from './feedback.ts';
 import type { Preset } from './dates.ts';
 import { workflowDatabaseVariables } from './config.ts';
 
@@ -15,6 +15,38 @@ export function queryActions(preset?: Preset): readonly Action[] {
 }
 
 const label = (text: string, extra: Partial<Label> = {}): Label => ({ type: 'label', text, ...extra });
+
+export const importActions = [
+  { type: 'json', src: importStarted() },
+  {
+    type: 'script', src: 'scripts/cli.mjs', async: true,
+    args: ['billing', 'import', '--output-format', 'ui', '--channel', '{value:importChannel.selected.value}',
+      '--file', '{var:import_file}', '--start', '{value:startDate.text}', '--end', '{value:endDate.text}'],
+  },
+] as const satisfies readonly Action[];
+
+const importControls = {
+  type: 'view', layout: 'inline', spacing: 10,
+  components: [
+    label('Import channel'),
+    {
+      type: 'picker', id: 'importChannel', selected: 'jt',
+      items: [{ text: 'JT', value: 'jt' }, { text: 'MYU', value: 'myu' }, { text: 'ME', value: 'me' }],
+      accessibility: { label: 'CSV channel' },
+    },
+    {
+      type: 'button', id: 'importButton', text: 'Import CSV…',
+      events: [{ triggers: 'actioned', action: {
+        type: 'json', src: { opendialog: {
+          canchoosefiles: true, canchoosefolders: false, multiselect: false,
+          filetypes: ['public.comma-separated-values-text'],
+          message: 'Select the billing CSV for the selected channel. Existing records will be skipped.',
+          prompt: 'Import', setvariable: 'import_file', action: importActions,
+        } },
+      } }],
+    },
+  ],
+} as const satisfies ViewFor<'inline'>;
 
 const dateControls = {
   type: 'view', layout: 'inline', spacing: 10,
@@ -81,8 +113,8 @@ export const ui = {
   variablesconfig: Object.fromEntries(workflowDatabaseVariables.map(name => [name, { src: 'variable', scriptenv: true } as const])),
   window: {
     title: 'Jtokener Spending',
-    size: { width: 940, height: 600 },
-    minsize: { width: 900, height: 570 },
+    size: { width: 940, height: 710 },
+    minsize: { width: 900, height: 680 },
     root: {
       type: 'view', layout: 'border', padding: 24, spacing: 20,
       events: [{ triggers: 'launched', action: queryActions('today') }],
@@ -114,6 +146,10 @@ export const ui = {
           type: 'view', layout: 'inline', direction: 'vertical', spacing: 8,
           constraints: { region: 'bottom' },
           components: [
+            importControls,
+            label('Choose a channel, then select its CSV file to import.', {
+              id: 'importStatus', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap',
+            }),
             label('ME: 1 credit = ¥0.0099. Refund status does not change spending.', {
               id: 'meCredits', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap',
             }),
