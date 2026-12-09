@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { csvHeaders, parseBillingCsv, readBillingCsv } from '../src/csv.ts';
 import { csvRecord, csvText } from './csv-fixtures.ts';
+import { InputError } from '../src/dates.ts';
 
 test('CSV parser preserves quoted text, BOM, monetary precision and channel-specific mappings', () => {
   const jt = parseBillingCsv('jt', csvText('jt', [csvRecord('jt')]) + '\r\n');
@@ -77,4 +78,38 @@ test('file input accepts spaces and Unicode paths and rejects invalid UTF-8 or m
     await assert.rejects(readBillingCsv('me', file), /UTF-8/);
     await assert.rejects(readBillingCsv('me', join(directory, 'missing')), /Unable to read/);
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('schema conversion preserves text, nullable whitespace, integer bounds and local timestamp precision', () => {
+  const jt = parseBillingCsv('jt', csvText('jt', [csvRecord('jt', {
+    '时间': ' 2024-02-29 23:59:59.123456 ', '输入 Token': '2147483647', '缓存读取': '   ',
+    '费用': ' ￥ 000001.005000 ', '请求 ID': ' trimmed-id ', '渠道': ' exact channel ',
+  })]));
+  if (jt.channel !== 'jt') throw new Error();
+  assert.equal(jt.rows[0]!.log_time, '2024-02-29 23:59:59.123456');
+  assert.equal(jt.rows[0]!.input_tokens, 2147483647);
+  assert.equal(jt.rows[0]!.cache_read_tokens, null);
+  assert.equal(jt.rows[0]!.cost, '000001.005000');
+  assert.equal(jt.rows[0]!.request_id, 'trimmed-id');
+  assert.equal(jt.rows[0]!.channel, ' exact channel ');
+  const myu = parseBillingCsv('myu', csvText('myu', [csvRecord('myu', { '平台日志ID': '   ', '令牌名称': '   ' })]));
+  if (myu.channel !== 'myu') throw new Error();
+  assert.equal(myu.rows[0]!.log_id, null);
+  assert.equal(myu.rows[0]!.token_name, null);
+});
+
+test('all source schemas report the record and field without exposing rejected values or Zod errors', () => {
+  const cases = [
+    ['jt', '费用', 'private-amount'], ['jt', '时间', '2026-02-29 12:00:00'],
+    ['myu', '额度', '1000000.000000'], ['myu', '输入tokens', ''],
+    ['me', '总消耗', '1.001'], ['me', '输入消耗', '10000000000.00'], ['me', '消费结果', '   '],
+  ] as const;
+  for (const [channel, field, value] of cases) {
+    assert.throws(() => parseBillingCsv(channel, csvText(channel, [csvRecord(channel), csvRecord(channel, { [field]: value })])), error => {
+      assert.ok(error instanceof InputError);
+      assert.ok(error.message.startsWith(`CSV record 2: ${field} `));
+      if (value.trim()) assert.ok(!error.message.includes(value));
+      return true;
+    });
+  }
 });

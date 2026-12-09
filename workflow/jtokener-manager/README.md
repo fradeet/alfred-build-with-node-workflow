@@ -35,11 +35,13 @@ pnpm --filter jtokener-manager test:integration
 
 打开后查询今天；支持 `YYYY-MM-DD`、Today、Yesterday、Last 7 days、This month，回车或 `⌘R` 查询。时间按 Asia/Shanghai 解释，包含结束日全部记录。
 
-顶部展示 JT 净收入、已导入净成本及整体毛利。表格分别展示 MYU、ME 和未映射 JT 渠道；悬停上游记录说明可查看对应的 JT 渠道名称。所有金额先精确计算，最终展示时四舍五入为两位，悬停金额可查看原始精度。
+顶部展示 JT 净收入、已导入净成本及整体毛利。表格分别展示 MYU、ME 和未映射 JT 渠道；查询控件左对齐，使用快捷日期时高亮当前选项。表格采用紧凑行距和分隔线；悬停上游记录说明可查看对应的 JT 渠道名称。零笔记录显示 No records，与有记录但金额为零的 ¥0.00 区分。所有金额先精确计算，最终展示时四舍五入为两位，悬停金额可查看原始精度。
+
+底部 **Manage mappings…**、**Import data…**、**Calculation details** 切换同一管理面板，点击 **Done** 收起。面板保留当前选择和操作反馈；积分换算及部分毛利口径放在 Calculation details 中。没有账单记录时，整体毛利显示 —。
 
 ## 渠道映射
 
-1. 导入 JT CSV 后，在 **JT channel mappings** 下拉框选择渠道。菜单显示当前归属及全部日期的记录数。
+1. 导入 JT CSV 后，点击 **Manage mappings…**（或未映射提示旁的 **Resolve mappings…**），在 **JT channel mappings** 下拉框选择渠道。菜单优先展示未映射渠道，显示当前归属及全部日期的记录数。
 2. 点击 **Assign to MYU** 或 **Assign to ME** 保存归属；多个 JT 渠道可以指定到同一上游。
 3. 点击 **Unmap** 撤销所选渠道的归属。保存后刷新当前日期区间。
 
@@ -61,7 +63,7 @@ pnpm --filter jtokener-manager test:integration
 
 每个上游的毛利 = 映射到该上游的 JT 净收入 − 该上游全部已导入净成本。一个上游对应多个 JT 渠道时，成本只计一次；不按渠道数量或调用次数分摊成本。
 
-**当前区间存在未映射 JT 记录时，整体毛利显示 Pending mapping，未映射行成本为 Unknown、毛利为 —。** 已映射毛利仍显示，含全部上游成本而只含已归属收入，因此属于部分结果；即使未映射收入净额为零，也需完成映射。历史其他日期的未映射渠道不会影响当前区间的完整性。
+**当前区间存在未映射 JT 记录时，整体毛利显示 —，卡片辅助说明展示已映射毛利及 Partial，卡片下方提示未映射数量、收入和 Resolve mappings… 入口；未映射行成本、毛利均为 —。** 已映射毛利仍显示，含全部上游成本而只含已归属收入，因此属于部分结果；即使未映射收入净额为零，也需完成映射。历史其他日期的未映射渠道不会影响当前区间的完整性。
 
 账单缺失无法仅凭零条记录自动判断；请导入覆盖相同日期的 JT、MYU 和 ME 导出后再对账。该统计为同一账单日期区间的聚合，不是请求级配对；平台记账延迟可能导致跨日差额。三张表时间列按 Asia/Shanghai 的 `timestamp without time zone` 处理。
 
@@ -69,7 +71,7 @@ pnpm --filter jtokener-manager test:integration
 
 ## CSV 导入
 
-1. 在 **CSV source** 中选择 JT revenue、MYU cost 或 ME cost。
+1. 点击 **Import data…**，在 **CSV source** 中选择 JT revenue、MYU cost 或 ME cost。
 2. 点击 **Import CSV…** 选择对应 CSV，再点击原生文件对话框中的 Import。
 3. 完成后显示新增与跳过数量，并刷新当前区间；导入文件覆盖日期不受查询区间限制。
 
@@ -79,7 +81,7 @@ pnpm --filter jtokener-manager test:integration
 | MYU | `myu_logs_export_2026-12-09.csv` | `log_id` + `log_time`；空 ID 系统记录按完整记录比较 |
 | ME | `me-h3-api-usage.csv` | `request_id` |
 
-先校验完整 UTF-8 CSV 的表头、字段数、日期、整数及金额精度，再在单个事务中分批写入。支持 BOM、引号内逗号／换行、`¥` / `￥` 前缀、列顺序变化。来源与表头不匹配时拒绝导入。JT 非消费／退款记录允许空 Token 和费用，保留为 NULL。已有记录跳过、不覆盖；数据库写入失败整份回滚，同来源导入串行处理。
+先校验完整 UTF-8 CSV 的表头、字段数、日期、整数及金额精度，再在单个事务中分批写入。CSV 结构由 `csv-parse` 解析，三个来源的字段由 Zod schema 校验和转换，金额始终保留为十进制字符串。数据库配置和渠道映射文件同样使用 Zod 校验；错误提示不包含凭据或账单原值。支持 BOM、引号内逗号／换行、`¥` / `￥` 前缀、列顺序变化。来源与表头不匹配时拒绝导入。JT 非消费／退款记录允许空 Token 和费用，保留为 NULL。已有记录跳过、不覆盖；数据库写入失败整份回滚，同来源导入串行处理。
 
 导入账户另需三张表 INSERT 和对应 bigserial 序列 USAGE 权限。仅导入操作使用可写连接；导入已提交或映射已保存而刷新失败时，UI 保留成功提示、清空旧金额，并提示重新查询。
 

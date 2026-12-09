@@ -1,29 +1,46 @@
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
+import { z } from 'zod';
 import { InputError } from './dates.ts';
 
 export const workflowDatabaseVariables = ['JTM_DB_ENDPOINT', 'JTM_DB_USERNAME', 'JTM_DB_PASSWORD', 'JTM_DB_NAME'] as const;
 export const workflowMappingVariables = ['JTM_MAPPING_FILE', 'alfred_workflow_data'] as const;
 
-function workflowDatabaseUrl(environment: NodeJS.ProcessEnv): string {
-  const endpoint = environment.JTM_DB_ENDPOINT?.trim();
-  const username = environment.JTM_DB_USERNAME?.trim();
-  const database = environment.JTM_DB_NAME?.trim() || 'billing_token';
-  if (!endpoint || !username) {
-    throw new InputError('Complete Database IP:Port and Database Username in Workflow Configuration.');
-  }
-  let url: URL;
+const requiredDatabaseSettings = 'Complete Database IP:Port and Database Username in Workflow Configuration.';
+const invalidEndpoint = 'Set Database IP:Port to a host and port without a protocol or database path.';
+const invalidDatabaseUrl = 'Configure database access in Workflow Configuration, or set DB_URL for standalone CLI use.';
+
+const endpointSchema = z.string().trim().min(1, requiredDatabaseSettings).pipe(z.string().refine(value => {
   try {
-    url = new URL(`postgresql://${endpoint}`);
-    if (!url.hostname || url.username || url.password || (url.pathname && url.pathname !== '/') || url.search || url.hash) {
-      throw new Error();
-    }
-  } catch {
-    throw new InputError('Set Database IP:Port to a host and port without a protocol or database path.');
+    const url = new URL(`postgresql://${value}`);
+    return !!url.hostname && !url.username && !url.password && (!url.pathname || url.pathname === '/') && !url.search && !url.hash;
+  } catch { return false; }
+}, invalidEndpoint));
+const workflowDatabaseSchema = z.object({
+  JTM_DB_ENDPOINT: endpointSchema.prefault(''),
+  JTM_DB_USERNAME: z.string().trim().min(1, requiredDatabaseSettings).prefault(''),
+  JTM_DB_PASSWORD: z.string().default(''),
+  JTM_DB_NAME: z.string().trim().transform(value => value || 'billing_token').prefault(''),
+});
+const databaseUrlSchema = z.string().trim().refine(value => {
+  try {
+    const url = new URL(value);
+    return ['postgres:', 'postgresql:'].includes(url.protocol) && !!url.hostname && url.pathname.length > 1;
+  } catch { return false; }
+}, invalidDatabaseUrl).prefault('');
+
+function workflowDatabaseUrl(environment: NodeJS.ProcessEnv): string {
+  const result = workflowDatabaseSchema.safeParse(environment);
+  if (!result.success) {
+    // Preserve the missing-settings error before validating endpoint syntax.
+    const missing = result.error.issues.find(issue => issue.message === requiredDatabaseSettings);
+    throw new InputError(missing?.message ?? result.error.issues[0]!.message);
   }
-  url.username = encodeURIComponent(username);
-  url.password = encodeURIComponent(environment.JTM_DB_PASSWORD ?? '');
-  url.pathname = `/${encodeURIComponent(database)}`;
+  const settings = result.data;
+  const url = new URL(`postgresql://${settings.JTM_DB_ENDPOINT}`);
+  url.username = encodeURIComponent(settings.JTM_DB_USERNAME);
+  url.password = encodeURIComponent(settings.JTM_DB_PASSWORD);
+  url.pathname = `/${encodeURIComponent(settings.JTM_DB_NAME)}`;
   return url.toString();
 }
 
@@ -43,14 +60,7 @@ export function loadDatabaseUrl(envFile?: string, environment = process.env): st
   if (workflowDatabaseVariables.some(key => settings[key] !== undefined)) {
     return workflowDatabaseUrl(settings);
   }
-  const value = settings.DB_URL?.trim();
-  try {
-    const url = new URL(value ?? '');
-    if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || url.pathname.length <= 1) {
-      throw new Error();
-    }
-  } catch {
-    throw new InputError('Configure database access in Workflow Configuration, or set DB_URL for standalone CLI use.');
-  }
-  return value!;
+  const result = databaseUrlSchema.safeParse(settings.DB_URL);
+  if (!result.success) throw new InputError(invalidDatabaseUrl);
+  return result.data;
 }

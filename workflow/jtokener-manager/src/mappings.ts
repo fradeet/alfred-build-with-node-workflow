@@ -2,18 +2,34 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { InputError } from './dates.ts';
+import { z } from 'zod';
 
 export const upstreams = ['myu', 'me'] as const;
 export type Upstream = typeof upstreams[number];
-export interface ChannelMapping { channel: string | null; upstream: Upstream }
+const channelSchema = z.string().nullable();
+const channelMappingSchema = z.object({ channel: channelSchema, upstream: z.enum(upstreams) });
+export type ChannelMapping = z.infer<typeof channelMappingSchema>;
 
 export const channelKey = (channel: string | null): string => JSON.stringify(channel);
 export const channelName = (channel: string | null): string => channel === null ? '(missing channel)' : channel === '' ? '(empty channel)' : channel;
 
+const mappingFileSchema = z.object({
+  version: z.literal(1),
+  mappings: z.array(channelMappingSchema).superRefine((rows, ctx) => {
+    const seen = new Set<string>();
+    for (const [index, row] of rows.entries()) {
+      const key = channelKey(row.channel);
+      if (seen.has(key)) ctx.addIssue({ code: 'custom', path: [index, 'channel'], message: 'Duplicate channel mapping.' });
+      seen.add(key);
+    }
+  }),
+});
+const absolutePathSchema = z.string().refine(isAbsolute);
+
 export function parseChannelKey(value: string): string | null {
   try {
-    const channel: unknown = JSON.parse(value);
-    if (typeof channel === 'string' || channel === null) return channel;
+    const result = channelSchema.safeParse(JSON.parse(value));
+    if (result.success) return result.data;
   } catch { /* Only JSON strings or null identify a channel. */ }
   throw new InputError('Select a JT channel before saving its mapping. CLI channel names must be JSON strings or null.');
 }
@@ -21,7 +37,7 @@ export function parseChannelKey(value: string): string | null {
 export function mappingPath(databaseUrl: string, environment: NodeJS.ProcessEnv, explicit?: string): string | undefined {
   const path = explicit ?? environment.JTM_MAPPING_FILE?.trim();
   if (path) {
-    if (!isAbsolute(path)) throw new InputError('The mapping file path must be absolute.');
+    if (!absolutePathSchema.safeParse(path).success) throw new InputError('The mapping file path must be absolute.');
     return path;
   }
   if (!environment.alfred_workflow_data) return undefined;
@@ -41,16 +57,7 @@ export async function loadMappings(path?: string): Promise<ChannelMapping[]> {
     throw new InputError('Unable to read channel mappings. Check the mapping file permissions.');
   }
   try {
-    const data = JSON.parse(content);
-    if (data.version !== 1 || !Array.isArray(data.mappings)) throw new Error();
-    const seen = new Set<string>();
-    for (const row of data.mappings) {
-      if (!row || !(typeof row.channel === 'string' || row.channel === null) || !upstreams.includes(row.upstream)) throw new Error();
-      const key = channelKey(row.channel);
-      if (seen.has(key)) throw new Error();
-      seen.add(key);
-    }
-    return data.mappings.map((row: ChannelMapping) => ({ channel: row.channel, upstream: row.upstream }));
+    return mappingFileSchema.parse(JSON.parse(content)).mappings;
   } catch { throw new InputError('Invalid channel mapping file. Restore a valid version 1 mapping file before continuing.'); }
 }
 

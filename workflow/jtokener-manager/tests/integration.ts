@@ -120,6 +120,12 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.equal(Number(empty.revenueCny), 0);
       assert.equal(empty.channels.length, 3);
       for (const row of empty.channels) assert.equal(row.records, '0');
+      const emptyUI = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);
+      assert.equal(emptyUI.update.ids.profitAmount.text, '—');
+      assert.equal(emptyUI.update.ids.resolveMappingsButton.hidden, true);
+      assert.equal(emptyUI.update.ids.myu_revenue.text, 'No records');
+      assert.equal(emptyUI.update.ids.myu_cost.text, 'No records');
+      assert.equal(emptyUI.update.ids.myu_profit.text, '—');
       await admin!.query("INSERT INTO jt_billing (log_time,type,cost) VALUES ('2026-12-11', '退款', 5)");
       const refunds = await queryBilling(readerUrl, { start: '2026-12-11', end: '2026-12-11' });
       assert.equal(Number(refunds.revenueCny), -5);
@@ -131,6 +137,10 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.equal(Number(cancelled.unmapped.revenueCny), 0);
       assert.equal(cancelled.unmapped.records, '2');
       assert.equal(cancelled.profitCny, null); // Zero money is not proof that mappings are complete.
+      const cancelledUI = await run(['billing', 'summary', '--start', '2026-12-13', '--end', '2026-12-13', '--output-format', 'ui']);
+      assert.equal(cancelledUI.update.ids.unmapped_revenue.text, '¥0.00');
+      assert.equal(cancelledUI.update.ids.resolveMappingsButton.hidden, false);
+      assert.match(cancelledUI.update.ids.profitAmountHint.text, /Partial/);
     });
     await t.test('many JT names share one upstream cost; remapping, unmapping and all-date discovery use the packaged UI actions', async () => {
       const names = ['MYU "A" / 空 格', 'MYU B', 'ME C'];
@@ -175,7 +185,9 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.equal(reassigned.upstreams[1].revenueCny, '1.005000');
       assert.equal(reassigned.profitCny, '-0.561004');
       const unmapped = await save(names[0]!, 'unmapButton');
-      assert.equal(unmapped.update.ids.profitAmount.text, 'Pending mapping');
+      assert.equal(unmapped.update.ids.profitAmount.text, '—');
+      assert.equal(unmapped.update.ids.resolveMappingsButton.hidden, false);
+      assert.match(unmapped.update.ids.profitAmountHint.text, /Partial/);
       assert.equal((await run([...args])).unmapped.revenueCny, '1.000001');
       const savedWithoutRefresh = await save(names[0]!, 'mapMyuButton', 'invalid');
       assert.equal(savedWithoutRefresh.update.ids.totalAmount.text, '—');

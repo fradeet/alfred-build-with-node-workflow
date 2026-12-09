@@ -28,7 +28,9 @@ test('mapping storage preserves exact names, missing/empty names, reassignment a
     assert.equal(await readFile(path, 'utf8'), '{broken');
     await writeFile(path, before);
     await saveMapping(path, 'new', 'me'); // Failed saves release the lock.
-    for (const contents of ['null', '{"version":2,"mappings":[]}', '{"version":1,"mappings":[{"channel":"a","upstream":"jt"}]}',
+    for (const contents of ['null', '[]', '{}', '{"version":1,"mappings":[null]}',
+      '{"version":1,"mappings":[{"channel":1,"upstream":"me"}]}',
+      '{"version":1,"mappings":[{"channel":"a"}]}', '{"version":2,"mappings":[]}', '{"version":1,"mappings":[{"channel":"a","upstream":"jt"}]}',
       '{"version":1,"mappings":[{"channel":"a","upstream":"me"},{"channel":"a","upstream":"myu"}]}']) {
       await writeFile(path, contents);
       await assert.rejects(loadMappings(path), /Invalid channel mapping/);

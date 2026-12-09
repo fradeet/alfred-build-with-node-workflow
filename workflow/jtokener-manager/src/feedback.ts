@@ -2,6 +2,7 @@ import type { ComponentUpdate, JSONActions } from 'alfred-ui-types/schema';
 import { type BillingReport } from './billing.ts';
 import { formatCny, formatDecimal } from './money.ts';
 import type { ImportResult } from './import.ts';
+import { presets, type Preset } from './dates.ts';
 import { channelKey, channelName } from './mappings.ts';
 
 export const controlIds = [
@@ -20,7 +21,13 @@ function controls(enabled: boolean): Record<string, ComponentUpdate> {
 function clearedAmounts(): Record<string, ComponentUpdate> {
   const ids: Record<string, ComponentUpdate> = {
     totalAmount: { text: '—', tooltip: '' }, costAmount: { text: '—', tooltip: '' },
-    profitAmount: { text: '—', tooltip: '' }, mappedProfit: { text: 'Mapped gross profit: —' },
+    profitAmount: { text: '—', tooltip: '' },
+    totalAmountHint: { text: 'JT net revenue in selected range' },
+    costAmountHint: { text: 'Imported MYU + ME costs' },
+    profitAmountHint: { text: 'Query to calculate gross profit' },
+    resolveMappingsButton: { hidden: true, enabled: false },
+    unmapped_name: { colour: 'secondaryLabelColor' },
+    mappedProfit: { text: 'Mapped gross profit: —' },
     meCredits: { text: 'ME: 1 credit = ¥0.0099. Refund status does not change cost.' },
   };
   for (const channel of ['myu', 'me', 'unmapped']) {
@@ -29,9 +36,15 @@ function clearedAmounts(): Record<string, ComponentUpdate> {
   return ids;
 }
 
-export function loading(): JSONActions {
+export function loading(preset?: Preset): JSONActions {
   return { update: { ids: {
-    ...controls(false), ...clearedAmounts(), queryButton: { enabled: false, text: 'Querying…' },
+    ...controls(false), ...clearedAmounts(),
+    // Keep native button styling stable during its action/press animation.
+    // Selection is drawn by the surrounding view instead.
+    ...Object.fromEntries(presets.map(value => [`${value}Selection`, {
+      background: value === preset ? { light: '#007aff20', dark: '#0a84ff38' } : null,
+    }])),
+    queryButton: { enabled: false, text: 'Querying…' },
     resultRange: { text: 'Loading selected date range…' },
     status: { text: 'Querying revenue and upstream costs…', colour: 'secondaryLabelColor' },
   } } };
@@ -39,16 +52,25 @@ export function loading(): JSONActions {
 
 export function reportSucceeded(report: BillingReport, selectedChannel?: string) {
   const money = (value: string): ComponentUpdate => ({ text: formatCny(value), tooltip: `CNY ${value}` });
+  const records = report.channels.reduce((sum, row) => sum + BigInt(row.records), 0n);
   const ids: Record<string, ComponentUpdate> = {
     ...controls(true),
     startDate: { enabled: true, text: report.range.start }, endDate: { enabled: true, text: report.range.end },
     resultRange: { text: `${report.range.start} → ${report.range.end} · CNY · Asia/Shanghai` },
     totalAmount: money(report.revenueCny), costAmount: money(report.costCny),
-    profitAmount: report.profitCny === null ? { text: 'Pending mapping', tooltip: 'Map every JT channel in this date range to calculate overall gross profit.' } : money(report.profitCny),
+    profitAmount: report.profitCny === null || records === 0n ? { text: '—', tooltip: records === 0n ? 'No billing records in this date range.' : 'Map every JT channel in this date range to calculate overall gross profit.' } : money(report.profitCny),
+    totalAmountHint: { text: `${report.channels.find(row => row.channel === 'jt')!.records} JT records` },
+    costAmountHint: { text: 'Imported MYU + ME costs' },
+    profitAmountHint: {
+      text: records === 0n ? 'No records in selected range' : report.profitCny === null
+        ? `Mapped gross profit: ${formatCny(report.mappedProfitCny)} · Partial` : 'JT revenue − imported cost',
+    },
+    resolveMappingsButton: { hidden: !report.unmapped.channelCount, enabled: true },
+    unmapped_name: { colour: report.unmapped.channelCount ? 'systemOrangeColor' : 'secondaryLabelColor' },
     mappedProfit: { text: `Mapped gross profit: ${formatCny(report.mappedProfitCny)}${report.profitCny === null ? ' · Partial revenue; all imported upstream costs included.' : ''}` },
     mappingChannel: {
       enabled: true,
-      items: [{ text: 'Select a JT channel…', value: '__select__' }, ...report.jtChannels.map(row => ({
+      items: [{ text: 'Select a JT channel…', value: '__select__' }, ...[...report.jtChannels].sort((a, b) => Number(a.upstream !== null) - Number(b.upstream !== null)).map(row => ({
         text: `${channelName(row.name)} → ${row.upstream?.toUpperCase() ?? 'Unmapped'} · ${row.records} records`, value: channelKey(row.name),
       }))],
       selected: selectedChannel ?? '__select__',
@@ -59,21 +81,20 @@ export function reportSucceeded(report: BillingReport, selectedChannel?: string)
       text: `${upstream.jtChannels.length} JT channels · ${upstream.revenueRecords} revenue / ${upstream.costRecords} cost records`,
       tooltip: upstream.jtChannels.map(channelName).join('\n'),
     };
-    ids[`${upstream.upstream}_revenue`] = money(upstream.revenueCny);
-    ids[`${upstream.upstream}_cost`] = money(upstream.costCny);
-    ids[`${upstream.upstream}_profit`] = money(upstream.profitCny);
+    ids[`${upstream.upstream}_revenue`] = upstream.revenueRecords === '0' ? { text: 'No records', tooltip: '' } : money(upstream.revenueCny);
+    ids[`${upstream.upstream}_cost`] = upstream.costRecords === '0' ? { text: 'No records', tooltip: '' } : money(upstream.costCny);
+    ids[`${upstream.upstream}_profit`] = upstream.revenueRecords === '0' && upstream.costRecords === '0' ? { text: '—', tooltip: '' } : money(upstream.profitCny);
   }
   ids.unmapped_records = { text: `${report.unmapped.channelCount} JT channels · ${report.unmapped.records} records` };
-  ids.unmapped_revenue = money(report.unmapped.revenueCny);
-  ids.unmapped_cost = { text: 'Unknown', tooltip: '' };
+  ids.unmapped_revenue = report.unmapped.records === '0' ? { text: 'No records', tooltip: '' } : money(report.unmapped.revenueCny);
+  ids.unmapped_cost = { text: '—', tooltip: report.unmapped.channelCount ? 'Upstream cost cannot be attributed until these JT channels are mapped.' : '' };
   ids.unmapped_profit = { text: '—', tooltip: '' };
   const me = report.channels.find(row => row.channel === 'me')!;
   ids.meCredits = { text: `ME: ${formatDecimal(me.credits!)} credits × ¥0.0099 · ${me.refundRecords} refund-status records; no cost adjustment.` };
-  const records = report.channels.reduce((sum, row) => sum + BigInt(row.records), 0n);
   ids.status = {
     text: records === 0n ? 'No billing records in this date range.'
-      : report.unmapped.channelCount ? `${report.unmapped.channelCount} unmapped JT channels in this range. Complete mappings to calculate overall gross profit.`
-      : 'Gross profit = JT net revenue − imported upstream net cost. Check that all CSV exports cover this date range.',
+      : report.unmapped.channelCount ? `${report.unmapped.channelCount} JT channels unmapped · ${formatCny(report.unmapped.revenueCny)} revenue. Map channels to calculate overall profit.`
+      : 'All channels in this range are mapped. Check that CSV exports cover the same dates.',
     colour: report.unmapped.channelCount ? 'systemOrangeColor' : 'secondaryLabelColor',
   };
   return { update: { ids } };

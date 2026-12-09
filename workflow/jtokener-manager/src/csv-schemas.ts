@@ -1,0 +1,77 @@
+import { z } from 'zod';
+import { validateDate } from './dates.ts';
+import type { JtBillingInsert, MeBillingInsert, MyuBillingInsert } from './database.ts';
+
+const text = z.string();
+const required = text.trim().min(1, 'is required');
+const nullable = text.trim().transform(value => value || null);
+const integer = text.trim()
+  .refine(value => /^\d+$/.test(value) && BigInt(value) <= 2147483647n, 'must be a nonnegative 32-bit integer')
+  .transform(Number);
+const nullableInteger = text.trim().transform(value => value || null).pipe(integer.nullable());
+
+// Keep NUMERIC values as decimal text throughout validation and accounting.
+function decimal(scale: number) {
+  return text.trim().transform(value => value.replace(/^[¥￥]\s*/, ''))
+    .pipe(z.string().regex(/^-?\d+(?:\.\d+)?$/, 'must be a decimal amount'))
+    .refine(value => {
+      const [whole, fraction = ''] = value.replace(/^-/, '').split('.');
+      return whole!.replace(/^0+/, '').length <= 12 - scale && fraction.length <= scale;
+    }, `exceeds NUMERIC(12,${scale}) precision`);
+}
+const billingAmount = decimal(6);
+const credits = decimal(2);
+
+const timestamp = text.trim().superRefine((value, ctx) => {
+  const match = /^(\d{4}-\d{2}-\d{2}) ([0-2]\d):([0-5]\d):([0-5]\d)(?:\.\d{1,6})?$/.exec(value);
+  if (!match || Number(match[2]) > 23) {
+    ctx.addIssue({ code: 'custom', message: 'must be a local timestamp (YYYY-MM-DD HH:mm:ss)' });
+    return;
+  }
+  try { validateDate(match[1]!); }
+  catch { ctx.addIssue({ code: 'custom', message: 'has an invalid calendar date' }); }
+});
+
+export const jtCsvRowSchema = z.object({
+  '时间': timestamp, '类型': required, '用户': text, '令牌': text, '分组': text,
+  '模型': text, '渠道': text, '流': text,
+  '输入 Token': nullableInteger, '输出 Token': nullableInteger,
+  '缓存读取': nullableInteger, '缓存写入': nullableInteger,
+  '费用': text, '耗时': text, 'IP': text, '请求 ID': required, '详情': text,
+}).transform((row, ctx) => {
+  const amount = row['费用'].trim() === '' && !['消耗', '退款'].includes(row['类型'])
+    ? { success: true as const, data: null } : billingAmount.safeParse(row['费用']);
+  if (!amount.success) {
+    for (const issue of amount.error.issues) ctx.addIssue({ code: 'custom', path: ['费用'], message: issue.message });
+    return z.NEVER;
+  }
+  return {
+    log_time: row['时间'], type: row['类型'], username: row['用户'], token_name: row['令牌'],
+    group_name: row['分组'], model: row['模型'], channel: row['渠道'], stream: row['流'],
+    input_tokens: row['输入 Token'], output_tokens: row['输出 Token'],
+    cache_read_tokens: row['缓存读取'], cache_write_tokens: row['缓存写入'],
+    cost: amount.data, duration: row['耗时'], ip: row['IP'], request_id: row['请求 ID'], detail: row['详情'],
+  } satisfies JtBillingInsert;
+});
+
+export const myuCsvRowSchema = z.object({
+  '时间': timestamp, '平台日志ID': nullable, '用户名': text, '令牌名称': nullable,
+  '分组': nullable, '类型': required, '模型名称': nullable,
+  '输入tokens': integer, '输入（不含缓存命中）Token': integer, '输出tokens': integer,
+  '缓存命中': integer, '缓存创建': integer, '额度': billingAmount,
+}).transform(row => ({
+  log_time: row['时间'], log_id: row['平台日志ID'], username: row['用户名'],
+  token_name: row['令牌名称'], group_name: row['分组'], type: row['类型'], model: row['模型名称'],
+  input_tokens: row['输入tokens'], input_tokens_uncached: row['输入（不含缓存命中）Token'], output_tokens: row['输出tokens'],
+  cache_hit_tokens: row['缓存命中'], cache_creation_tokens: row['缓存创建'], quota: row['额度'],
+} satisfies MyuBillingInsert));
+
+export const meCsvRowSchema = z.object({
+  '任务 / 请求ID': required, '消费密钥': text, '消费接口': text,
+  '输入消耗': credits, '输出消耗': credits, '总消耗': credits,
+  '消费时间': timestamp, '消费结果': required, '原因': text,
+}).transform(row => ({
+  request_id: row['任务 / 请求ID'], api_key: row['消费密钥'], endpoint: row['消费接口'],
+  input_cost: row['输入消耗'], output_cost: row['输出消耗'], total_cost: row['总消耗'],
+  cost_time: row['消费时间'], status: row['消费结果'], reason: row['原因'],
+} satisfies MeBillingInsert));
