@@ -10,10 +10,12 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import postgres from 'postgres';
+import { sql } from 'kysely';
+import { Pool } from 'pg';
 import { queryBilling, type BillingReport } from '../src/billing.ts';
 import { controlIds, reportFailed } from '../src/feedback.ts';
 import { workflowDatabaseVariables } from '../src/config.ts';
+import { createDatabase } from '../src/database.ts';
 
 const execute = promisify(execFile);
 const artifact = fileURLToPath(new URL('../workflow/jtokener-manager.alfredui/', import.meta.url));
@@ -29,13 +31,13 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
   await new Promise<void>(resolve => server.close(() => resolve()));
   const url = `postgresql://workflow_test@127.0.0.1:${port}/postgres`;
   let started = false;
-  let admin: ReturnType<typeof postgres> | undefined;
+  let admin: Pool | undefined;
   try {
     await execute('initdb', ['-D', cluster, '-U', 'workflow_test', '-A', 'trust', '--no-locale', '--encoding=UTF8']);
     await execute('pg_ctl', ['-D', cluster, '-l', join(directory, 'server.log'), '-o', `-F -h 127.0.0.1 -p ${port} -k ${directory}`, '-w', 'start']);
     started = true;
-    admin = postgres(url, { max: 1, onnotice: () => {} });
-    await admin.unsafe(`
+    admin = new Pool({ connectionString: url, max: 1 });
+    await admin.query(`
       CREATE TABLE public.jt_billing (log_time timestamp, type text, cost numeric(12,6));
       CREATE TABLE public.myu_billing (log_time timestamp, type text, quota numeric(12,6));
       CREATE TABLE public.me_billing (cost_time timestamp, status text, total_cost numeric(12,2));
@@ -94,7 +96,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.equal(Number(empty.totalCny), 0);
       assert.equal(empty.channels.length, 3);
       for (const row of empty.channels) assert.equal(row.records, '0');
-      await admin!`INSERT INTO jt_billing VALUES ('2026-12-11', '退款', 5)`;
+      await admin!.query("INSERT INTO jt_billing VALUES ('2026-12-11', '退款', 5)");
       const refunds = await queryBilling(readerUrl, { start: '2026-12-11', end: '2026-12-11' });
       assert.equal(Number(refunds.totalCny), -5);
       assert.equal(Number(refunds.channels[0]!.consumedCny), 0);
@@ -144,17 +146,17 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       }
     });
     await t.test('read-only session setting is active and only SELECT privileges are required', async () => {
-      const limited = postgres(readerUrl, { connection: { default_transaction_read_only: true } });
+      const limited = createDatabase(readerUrl);
       try {
-        const [setting] = await limited`SHOW default_transaction_read_only`;
+        const { rows: [setting] } = await sql<{ default_transaction_read_only: string }>`SHOW default_transaction_read_only`.execute(limited);
         assert.equal(setting!.default_transaction_read_only, 'on');
-      } finally { await limited.end(); }
+      } finally { await limited.destroy(); }
     });
     await t.test('empty UI results are explicit and database failures clear stale amounts without exposing connection details', async () => {
       const empty = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);
       assert.equal(empty.update.ids.totalAmount.text, '¥0.00');
       assert.match(empty.update.ids.status.text, /No billing records/);
-      await admin!`DROP TABLE public.me_billing`;
+      await admin!.query('DROP TABLE public.me_billing');
       await assert.rejects(execute(cli, [...args, '--output-format', 'ui'], { env, cwd: directory }), (error: unknown) => {
         const failure = error as Error & { code: number; stdout: string; stderr: string };
         assert.equal(failure.code, 1);
@@ -169,7 +171,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       });
     });
   } finally {
-    if (admin) await admin.end({ timeout: 1 });
+    if (admin) await admin.end();
     if (started) await execute('pg_ctl', ['-D', cluster, '-m', 'immediate', '-w', 'stop']);
     await rm(directory, { recursive: true, force: true });
   }

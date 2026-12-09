@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "build": "pnpm run typecheck && node scripts/build.ts",
     "typecheck": "tsc -p tsconfig.json",
@@ -12,7 +14,11 @@
   },
   "dependencies": {
     "commander": "^15.1.0",
-    "postgres": "^3.4.8"
+    "kysely": "^0.29.9",
+    "pg": "^8.23.1"
   },
-  "devDependencies": { "alfred-ui-types": "workspace:*" }
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "alfred-ui-types": "workspace:*"
+  }
 }

@@ -78,7 +78,11 @@ workflow/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
 
 查询只执行 SELECT，连接设置为只读；数据库账户只需连接权限、public schema 的 USAGE 和三张账单表的 SELECT 权限。连接超时为 5 秒，语句超时为 10 秒；不缓存、不轮询、不输出原始数据库错误或连接凭据。
 
+数据库访问使用 **Kysely + pg**：`src/database.ts` 定义账单查询所需的表字段类型和只读连接池，`src/billing.ts` 使用类型化查询构建器生成 CTE、UNION ALL、条件聚合与窗口合计。三个渠道仍在单条 SQL 中汇总，动态值由 Kysely 参数化；NUMERIC 保持十进制字符串，不转换为 JavaScript 浮点数。查询结束后销毁连接池。构建会捆绑 Kysely、pg 及所需依赖，并收集实际打包依赖的许可证。
+
 ## 验证记录
+
+引入 Kysely 后，构建、类型检查、7 项基础测试及 PostgreSQL 集成测试的 5 项业务场景通过。集成测试使用新的 pg 驱动和实际 Kysely 连接验证只读设置，并从仓库外的独立目录直接运行打包脚本，确认无需运行时安装依赖。固定账单夹具的原始精度金额、退款计算及日期边界与迁移前一致。
 
 2026-12-09：构建、类型检查、5 项基础测试以及 PostgreSQL 集成测试的 5 项业务场景通过。集成测试覆盖实际 SQL、日期边界、退款及系统记录、空结果、ME 状态不调整金额、只读账户、从独立目录运行的打包脚本，以及 UI 实际脚本参数与更新目标。
 
