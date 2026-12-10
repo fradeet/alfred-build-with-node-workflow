@@ -7,7 +7,8 @@
   "scripts": {
     "build": "node scripts/build.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "pnpm run build && node --test tests/*.test.ts"
+    "test": "pnpm run build && node --test tests/*.test.ts",
+    "test:pueue": "pnpm run build && node --test tests/pueue.integration.ts"
   },
   "dependencies": { "commander": "^15.1.0", "zod": "^4.6.7" },
   "devDependencies": { "alfred-types": "workspace:*" }

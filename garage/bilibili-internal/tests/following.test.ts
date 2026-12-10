@@ -5,21 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { listLiveFollowing } from '../src/following.ts';
 import { responseSchema } from '../src/schemas.ts';
 
-const room = (roomid: number, live_status = 1) => ({
-  roomid, uid: roomid, uname: '主播', title: '直播', live_status,
-  face: 'https://example.com/avatar.jpg', record_num: 0, recent_record_id: '',
-  is_attention: 1, clipnum: 0, fans_num: 0, area_name: '', area_value: '', tags: '',
-  recent_record_id_v2: '', record_num_v2: 0, record_live_time: 0,
-  area_name_v2: '主机游戏', room_news: '', switch: true,
-  watch_icon: 'https://example.com/watch.png', text_small: '5.5万',
-  room_cover: 'https://example.com/cover.jpg', parent_area_id: 6, area_id: 236,
-});
-const page = (list: unknown[], totalPage = 1) => ({
-  title: '哔哩哔哩直播 - 我的关注', pageSize: 9, totalPage, list,
-  count: list.length, never_lived_count: 0, live_count: list.length, never_lived_faces: [],
-});
-const body = <T>(data: T) => ({ code: 0, message: 'OK', ttl: 1, data });
-const response = (list: unknown[], totalPage = 1) => Response.json(body(page(list, totalPage)));
+import { room, page, body, response } from './fixtures.ts';
 
 test('Cookie-only authentication, complete pagination, deduplication and live filtering', async () => {
   let calls = 0;
@@ -98,7 +84,7 @@ test('built CLI help, parsing and missing authentication contracts', () => {
   const invoke = (...args: string[]) => spawnSync(fileURLToPath(new URL('../workflow/cli', import.meta.url)), args, {
     encoding: 'utf8', env: { PATH: process.env.PATH, BI_BILIBILI_COOKIES: '' },
   });
-  for (const args of [['--help'], ['following', '--help'], ['following', 'live', '--help']]) {
+  for (const args of [['--help'], ['following', '--help'], ['following', 'live', '--help'], ['avatar', '--help'], ['avatar', 'download', '--help']]) {
     const result = invoke(...args);
     assert.equal(result.status, 0);
     assert.match(result.stdout, /Usage:/);
@@ -113,7 +99,13 @@ test('built CLI help, parsing and missing authentication contracts', () => {
     assert.equal(result.status, 1);
     assert.equal(JSON.parse(result.stdout).items[0].valid, false);
   }
-  for (const args of [[], ['unknown'], ['following', 'live', '--output-format', 'bad'], ['following', 'live', '--output-format'], ['following', 'live']]) {
+  for (const args of [
+    [], ['unknown'], ['following', 'live', '--output-format', 'bad'],
+    ['following', 'live', '--output-format'], ['following', 'live'],
+    ['avatar', 'download', '../invalid', '--cache-dir', '/tmp'],
+    ['avatar', 'download', `1-${'a'.repeat(64)}`],
+    ['avatar', 'download', '--cache-dir', '/tmp'],
+  ]) {
     const result = invoke(...args);
     assert.notEqual(result.status, 0);
     assert.equal(result.stdout, '');

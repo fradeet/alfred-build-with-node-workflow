@@ -1,6 +1,6 @@
 # Bilibili Internal
 
-Node.js >=24。使用已有的 `BI_BILIBILI_COOKIES`，仅通过 `Cookie` 头认证；不发送签名、Authorization、Origin 或 Referer。所有请求附带包名和版本组成的 User-Agent。
+Node.js >=24。使用已有的 `BI_BILIBILI_COOKIES`，仅通过 `Cookie` 头认证；不发送签名、Authorization、Origin 或 Referer。API 和公开头像请求共用包含包名和版本的 User-Agent，头像请求不携带 Cookie。
 
 `src/schemas.ts` 对关注接口的完整响应建模：主播条目、分页与统计数据、成功响应以及非零业务码的错误响应，并导出相应的推导类型。成功请求按完整模型校验，额外字段允许存在。`never_lived_faces` 在提供的响应中仅出现空数组，暂使用 `unknown[]`，待有非空样本再细化元素结构。完整模型已使用真实接口全部分页验证通过。
 
@@ -8,6 +8,8 @@ Node.js >=24。使用已有的 `BI_BILIBILI_COOKIES`，仅通过 `Cookie` 头认
 pnpm --filter bilibili-internal build
 pnpm --filter bilibili-internal typecheck
 pnpm --filter bilibili-internal test
+# 可选：使用临时守护进程及本地图片服务验证真实 pueue，不操作用户已有队列
+pnpm --filter bilibili-internal test:pueue
 ```
 
 运行产物为 `workflow/cli`，依赖已打包，可独立运行：
@@ -15,6 +17,8 @@ pnpm --filter bilibili-internal test
 ```sh
 ./workflow/cli following live --output-format json
 ./workflow/cli following live --output-format alfred
+# 独立运行可显式指定缓存位置
+./workflow/cli following live --output-format alfred --cache-dir /tmp/bilibili-cache
 ```
 
 CLI 从环境变量读取 Cookie，不通过命令行传递或打印凭据。Alfred 内由现有 Update Auth Cookies 流程更新配置；独立调用时需将同名变量传入进程。认证失败时手动重新采集，不自动登录。
@@ -27,8 +31,28 @@ exec ./cli following live --output-format alfred
 
 输出项的 `arg` 为直播间 URL，连接到 Open URL 即可打开。`match` 包含主播名、标题和分区，可供 Alfred 本地过滤。失败输出不可操作的反馈并以非零状态退出。
 
-保持 HAR 的 `page_size=9`，根据第一页 `totalPage` 顺序遍历全部页面，按房间 ID 去重，并保留 `live_status === 1`；不假定列表按直播状态排序，不根据 `live_count` 提前结束。每页请求超时 15 秒，不自动重试，不缓存结果。翻页期间状态可能变化，接口不提供一致性快照。
+保持 HAR 的 `page_size=9`，根据第一页 `totalPage` 顺序遍历全部页面，按房间 ID 去重，并保留 `live_status === 1`；不假定列表按直播状态排序，不根据 `live_count` 提前结束。每页请求超时 15 秒，不自动重试。翻页期间状态可能变化，接口不提供一致性快照。
 
-注意：已有浏览器采集脚本使用 `document.cookie`，无法读取 HttpOnly Cookie。当前采集结果是否足以登录需要真实请求验证；缺失认证 Cookie 时，应在 Alfred 的 Cookies 配置中填写浏览器网络请求实际使用的 Cookie（不要提交到仓库）。
+Alfred 输出模式缓存直播列表 60 秒，避免 `rerun` 重复请求全部分页；JSON 输出模式继续实时请求，不触发头像下载。快照按 Cookie 的 SHA-256 哈希隔离，缓存文件不保存 Cookie；文件权限为 `0600`。缓存损坏或过期时重新获取，API 错误不缓存。
 
-2026-12-10 实测：使用 Alfred 已保存的 Cookie 请求该接口，返回业务错误 `-101`。保存值中不包含 `SESSDATA`，因此现有采集结果未能通过认证；这不代表完整 Cookie 认证不可用。未将凭据写入源码或构建产物。构建、类型检查、模拟分页/认证错误测试和 CLI 输出测试已通过；Alfred 内的列表交互尚未验证。
+头像优先复用本地文件。pueue 为可选依赖：PATH 中存在 pueue 且能连接守护进程时，自动创建专用组 `bilibili-internal-avatars`，初始并发数为 3；已有组的并发设置和暂停状态保持原样。每个缺失头像只入队一次，后台任务调用同一份打包 CLI 的 `avatar download` 子命令，不传递 Cookie 或宿主凭据。pueue 缺失、守护进程不可达或入队失败时，改为 3 路同步下载，等待结束后返回列表，不自动启动用户的守护进程。
+
+后台模式先返回列表，已下载的头像通过本地 `icon.path` 展示，其余使用默认图标。有未完成任务时输出 `rerun: 0.5`，最长刷新 30 秒；全部完成或失败时停止刷新。`BI_AVATAR_POLL_STARTED_AT` 是通过 Script Filter 输出变量传递的内部轮询起点，不是用户配置项。条目 UID 和顺序保持稳定。队列暂停或任务被外部删除时，也会在刷新时限后停止轮询；下载仍可在后台继续，下次打开列表时复用结果。
+
+缓存根目录按 `--cache-dir`、`alfred_workflow_cache`、系统临时目录下的 `bilibili-internal` 的顺序选择：
+
+```text
+<cache>/
+├── following/<Cookie哈希>/snapshot.json
+└── avatars/
+    ├── images/<uid>-<头像URL哈希>.image
+    └── jobs/<uid>-<头像URL哈希>.json
+```
+
+图片保留原始 JPEG、PNG、GIF 或 WebP 数据，使用 `.image` 后缀。每次下载超时 10 秒，最多尝试两次，文件大小上限 2 MiB，并筛查图片文件头。写入使用临时文件和原子替换；跨进程锁防止重复下载。失败冷却 5 分钟，未完成任务记录在 2 分钟后允许重新调度。头像地址变化时产生新缓存键；缓存可直接清理，后续会重建。单个头像失败只影响该图标，不影响直播列表和打开直播间。
+
+已有浏览器采集脚本使用 `document.cookie`，无法读取 HttpOnly Cookie。若采集结果缺少 `SESSDATA` 并返回 `-101`，在 Alfred 的 Cookies 配置中填写浏览器实际请求使用的完整 Cookie；不要提交到仓库。此前已使用完整 Cookie 验证接口认证成功。
+
+验证覆盖缓存复用和失效、账户隔离、并发上限、跨进程去重、部分图标加载、失败冷却和刷新时限。可选的真实 pueue 集成测试从独立打包 CLI 启动，验证带空格和引号的路径、渐进加载、缺少 pueue 及守护进程不可达时的同步回退；实际 Alfred 界面交互仍需手动验证。
+
+真实服务验证：使用已有完整 Cookie 获取 28 个直播间，并在默认 pueue 守护进程不可达时同步下载全部 28 个头像，返回结果无 `rerun`。后台渐进加载已通过隔离的真实 pueue 队列验证。

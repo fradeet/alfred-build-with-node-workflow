@@ -1,4 +1,4 @@
-import metadata from '../package.json' with { type: 'json' };
+import { httpGet } from './http.ts';
 import { followingSuccessResponseSchema, responseEnvelopeSchema, type FollowingPage, type LiveRoom } from './schemas.ts';
 
 export type { LiveRoom } from './schemas.ts';
@@ -28,15 +28,14 @@ export async function listLiveFollowing(cookie: string, request: typeof fetch = 
   for (let page = 1; page <= totalPage; page++) {
     const url = new URL('https://api.live.bilibili.com/xlive/web-ucenter/user/following');
     url.search = new URLSearchParams({ page: String(page), page_size: '9', ignoreRecord: '1', hit_ab: 'true' }).toString();
-    const response = await request(url, {
+    const response = await httpGet(url, {
       headers: {
         Cookie: cookie,
-        'User-Agent': `${metadata.name}/${metadata.version} (Alfred Workflow; fradeet)`,
         Accept: 'application/json',
       },
       redirect: 'error',
       signal: AbortSignal.timeout(15_000),
-    });
+    }, request);
     if (!response.ok) throw new Error(`Bilibili HTTP error (${response.status}).`);
     const result = parsePage(await response.json());
     // Freeze the first page's bound; never stop merely because an offline room appears.

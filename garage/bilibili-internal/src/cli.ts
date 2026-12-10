@@ -1,30 +1,46 @@
 #!/usr/bin/env node
-import { Command, CommanderError, Option } from 'commander';
+import { Argument, Command, CommanderError, InvalidArgumentError, Option } from 'commander';
 import type { ScriptFilter } from 'alfred-types';
 import { listLiveFollowing } from './following.ts';
 import metadata from '../package.json' with { type: 'json' };
+import { cachedLiveFollowing } from './cache.ts';
+import { avatarIdPattern, downloadAvatar, prepareAvatars } from './avatars.ts';
+import { liveFollowingFeedback } from './alfred.ts';
+import { pueueQueue } from './pueue.ts';
+import { runtimeConfig } from './config.ts';
 
 const cli = new Command().name(metadata.name).version(metadata.version)
   .exitOverride().configureOutput({ writeErr: () => {} });
 cli.command('following').description('Followed Bilibili streamers')
   .command('live').description('List followed streamers currently live')
   .addOption(new Option('--output-format <format>').choices(['json', 'alfred']).default('json'))
-  .action(async (options: { outputFormat: string }) => {
-    const rooms = await listLiveFollowing(process.env.BI_BILIBILI_COOKIES ?? '');
+  .option('--cache-dir <directory>', 'Cache directory (defaults to Alfred cache or the system temporary directory)')
+  .action(async (options: { outputFormat: string; cacheDir?: string }) => {
+    const config = runtimeConfig(options);
     if (options.outputFormat === 'json') {
+      const rooms = await listLiveFollowing(config.cookie);
       console.log(JSON.stringify(rooms));
       return;
     }
-    const output: ScriptFilter = {
-      skipknowledge: true,
-      items: rooms.length ? rooms.map(room => ({
-        uid: String(room.roomid), title: room.uname,
-        subtitle: [room.area_name_v2, room.title].filter(Boolean).join(' · '),
-        arg: `https://live.bilibili.com/${room.roomid}`,
-        match: [room.uname, room.title, room.area_name_v2].filter(Boolean).join(' '),
-      })) : [{ title: 'No followed streamers are live', valid: false }],
-    };
+    const rooms = await cachedLiveFollowing(config.cookie, config.cacheDir);
+    const avatars = await prepareAvatars(rooms, config.cacheDir, pueueQueue(config.cliPath));
+    const output = liveFollowingFeedback(rooms, avatars, config.pollStartedAt);
     console.log(JSON.stringify(output));
+  });
+
+cli.command('avatar').description('Avatar cache tasks')
+  .command('download').description('Download one queued public avatar')
+  .addArgument(new Argument('<id>', 'Avatar job ID').argParser(value => {
+    if (!avatarIdPattern.test(value)) throw new InvalidArgumentError('Invalid avatar job ID.');
+    return value;
+  }))
+  .requiredOption('--cache-dir <directory>', 'Cache directory containing the queued job')
+  .action(async (id: string, options: { cacheDir: string }) => {
+    const config = runtimeConfig(options);
+    if (!await downloadAvatar(id, config.cacheDir)) {
+      console.error('Avatar download failed.');
+      process.exitCode = 1;
+    }
   });
 
 try {
