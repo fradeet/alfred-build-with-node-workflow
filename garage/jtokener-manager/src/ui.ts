@@ -109,28 +109,28 @@ const mappingControls = {
 } as const satisfies ViewFor<'border'>;
 
 const tableHeadings = ['上游', 'JT 净收入', '净成本', '毛利'];
+// Share the column layout so headings and amounts stay aligned.
+const reportColumns = { type: 'view', layout: 'grid', rows: 1, cols: 4, spacing: 10 } as const;
 const tableHeader = {
-  type: 'view', layout: 'flex', rows: 1, cols: 4, spacing: 10, padding: 8,
-  components: tableHeadings.map((text, col) => ({
-    ...label(text, { font: { size: 12, weight: 'semibold' }, colour: 'secondaryLabelColor', textalign: col === 0 ? 'left' : 'right' }),
-    constraints: { grid: { row: 0, col, colweight: col === 0 ? 1 : 0.6 } },
+  ...reportColumns, padding: 8,
+  components: tableHeadings.map((text, col) => label(text, {
+    font: { size: 12, weight: 'semibold' }, colour: 'secondaryLabelColor', textalign: col === 0 ? 'left' : 'right',
   })),
-} as const satisfies ViewFor<'flex'>;
+} as const satisfies ViewFor<'grid'>;
 
 const totals = {
-  type: 'view', layout: 'flex', rows: 1, cols: 3, spacing: 16, padding: 16, cornerradius: 10,
+  type: 'view', layout: 'grid', rows: 1, cols: 3, spacing: 16, padding: 16, cornerradius: 10,
   background: { light: '#00000008', dark: '#ffffff0d' },
   components: ([['JT 净收入', 'totalAmount'], ['已导入净成本', 'costAmount'], ['整体毛利', 'profitAmount']] as const)
-    .map(([title, id], col) => ({
+    .map(([title, id]) => ({
       type: 'view', layout: 'inline', direction: 'vertical', spacing: 6,
-      constraints: { grid: { row: 0, col, colweight: 1 } },
       components: [label(title, { colour: 'secondaryLabelColor', font: { size: 12 } }),
         label('—', { id, selectable: true, font: { size: 24, weight: 'bold', monospaced: 'digits' } }),
         ...(id === 'profitAmount' ? [label('倍率 —', { id: 'profitMultiplier', colour: 'secondaryLabelColor', font: { size: 11 },
           tooltip: '倍率 = 净收入 ÷ 净成本；净成本为零或渠道未完整映射时不计算。' })] : []),
         label('—', { id: `${id}Hint`, colour: 'secondaryLabelColor', font: { size: 11 }, linebreak: 'wordwrap' })],
     })),
-} as const satisfies ViewFor<'flex'>;
+} as const satisfies ViewFor<'grid'>;
 
 const reportTable = {
   id: 'reportPanel', type: 'view', layout: 'border',
@@ -143,18 +143,17 @@ const reportTable = {
       cell: { height: 56, root: {
         type: 'view', layout: 'border', padding: 8, spacing: 4,
         components: [
-          { type: 'view', layout: 'flex', rows: 1, cols: 4, spacing: 10, constraints: { region: 'centre' },
-            components: ['name', 'revenue', 'cost', 'profit'].map((field, col) => ({
-              ...label('—', { id: field, textalign: col === 0 ? 'left' : 'right',
-                font: { size: 15, weight: field === 'name' || field === 'profit' ? 'semibold' : 'regular', monospaced: 'digits' } }),
-              constraints: { grid: { row: 0, col, colweight: col === 0 ? 1 : 0.6 } },
+          { ...reportColumns, constraints: { region: 'centre' },
+            components: ['name', 'revenue', 'cost', 'profit'].map((field, col) => label('—', {
+              id: field, textalign: col === 0 ? 'left' : 'right',
+              font: { size: 15, weight: field === 'name' || field === 'profit' ? 'semibold' : 'regular', monospaced: 'digits' },
             })),
           },
-          { type: 'view', layout: 'flex', rows: 1, cols: 4, spacing: 10, constraints: { region: 'bottom' }, components: [
+          { type: 'view', layout: 'border', spacing: 10, constraints: { region: 'bottom' }, components: [
             { ...label('', { id: 'records', colour: 'secondaryLabelColor', font: { size: 11 } }),
-              constraints: { grid: { row: 0, col: 0, colspan: 3, colweight: 1 } } },
+              constraints: { region: 'centre' } },
             { ...label('倍率 —', { id: 'multiplier', colour: 'secondaryLabelColor', textalign: 'right', font: { size: 11, monospaced: 'digits' } }),
-              constraints: { grid: { row: 0, col: 3, colweight: 0.6 } } },
+              constraints: { region: 'right' } },
           ] },
         ],
       } },
