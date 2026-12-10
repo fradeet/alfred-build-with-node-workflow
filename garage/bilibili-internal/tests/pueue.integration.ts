@@ -79,7 +79,9 @@ test('standalone CLI with an isolated pueue daemon, then missing pueue and unava
   const { stdout } = await execute('pueue', ['--config', config, 'status', '--json', '--group', 'bilibili-internal-avatars']);
   assert.ok(!stdout.includes(cookie), 'pueue must not persist the Cookie');
   const state = JSON.parse(stdout);
-  assert.equal(Object.keys(state.tasks).length, 2, 'reruns must not create duplicate tasks');
+  assert.equal(Object.keys(state.tasks).length, 1, 'all avatars must share one pueue task across reruns');
+  const task = Object.values(state.tasks)[0] as { command: string };
+  assert.match(task.command, /download-batch/);
 
   // Simulate an Alfred PATH with Node.js available and pueue absent.
   const bin = join(directory, 'bin');
@@ -101,5 +103,5 @@ test('standalone CLI with an isolated pueue daemon, then missing pueue and unava
   assert.equal(fallback.rerun, undefined);
   assert.equal(requests, 6);
   assert.ok(headers.every(value => !value.cookie && value.userAgent === 'bilibili-internal/0.1.0 (Alfred Workflow; fradeet)'));
-  t.diagnostic(`Real pueue tasks: 2; avatar requests: ${requests}; observed partial state: ${sawPartial}`);
+  t.diagnostic(`Real pueue tasks: 1; avatar requests: ${requests}; observed partial state: ${sawPartial}`);
 });

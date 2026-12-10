@@ -7,6 +7,7 @@ const group = 'bilibili-internal-avatars';
 
 export interface AvatarQueue {
   available(): Promise<boolean>;
+  /** 将整个头像批次提交为一个 pueue 任务。 */
   add(id: string, cacheDir: string): Promise<boolean>;
 }
 
@@ -35,14 +36,14 @@ export function pueueQueue(cliPath: string): AvatarQueue {
       try {
         prepared ??= (async () => {
           // Preserve existing group concurrency and pause state.
-          await run(['group', 'add', '--parallel', '3', group]).catch(() => {});
+          await run(['group', 'add', '--parallel', '1', group]).catch(() => {});
           await run(['status', '--group', group, 'columns=id', 'last', '1']);
         })();
         await prepared;
         await run([
-          'add', '--escape', '--group', group, '--label', `avatar:${id}`,
+          'add', '--escape', '--group', group, '--label', `avatars:${id}`,
           '--print-task-id', '--working-directory', dirname(cliPath), '--',
-          process.execPath, cliPath, 'avatar', 'download', id, '--cache-dir', cacheDir,
+          process.execPath, cliPath, 'avatar', 'download-batch', id, '--cache-dir', cacheDir,
         ]);
         return true;
       } catch { return false; }

@@ -4,7 +4,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { acquireLock, atomicWrite, hash, readCache } from './cache.ts';
 import { httpGet } from './http.ts';
-import type { AvatarQueue } from './pueue.ts';
 import type { LiveRoom } from './schemas.ts';
 
 const maxBytes = 2 * 1024 * 1024;
@@ -139,15 +138,30 @@ export async function inspectAvatars(rooms: AvatarRoom[], cacheDir: string): Pro
   return { icons, pending, unscheduled };
 }
 
-/** 有队列时只入队；没有可用队列时等待有界并发下载，再返回图标路径。 */
+/** 标记待提交批次中的头像；任务记录用于轮询去重，具体入队由批次调度器完成。 */
+export async function stageAvatarJobs(rooms: AvatarRoom[], cacheDir: string): Promise<AvatarRoom[]> {
+  const staged: AvatarRoom[] = [];
+  await concurrent([...new Map(rooms.map(room => [avatarId(room), room])).values()], async room => {
+    const id = avatarId(room);
+    const release = await acquireLock(join(cacheDir, 'avatars', 'jobs', `${id}.schedule.lock`), 30_000);
+    if (!release) return;
+    try {
+      const state = await inspectAvatars([room], cacheDir);
+      if (!state.unscheduled.length) return;
+      await atomicWrite(jobPath(cacheDir, id), JSON.stringify({ uid: room.uid, url: room.face, state: 'queued', updatedAt: Date.now() }));
+      staged.push(room);
+    } finally { await release(); }
+  });
+  return staged;
+}
+
+/** 批次任务与同步回退共用同一个 Node.js 进程内的 3 路下载池，不再逐张入队。 */
 export async function prepareAvatars(
-  rooms: AvatarRoom[], cacheDir: string, queue: AvatarQueue, request: typeof fetch = fetch,
+  rooms: AvatarRoom[], cacheDir: string, request: typeof fetch = fetch,
 ): Promise<AvatarResult> {
   const unique = [...new Map(rooms.map(room => [avatarId(room), room])).values()];
-  let background: boolean | undefined;
   const pending = new Set<string>();
   const icons = new Map<string, string>();
-  // Avoid probing pueue on warm-cache reruns.
   const missing: AvatarRoom[] = [];
   for (const room of unique) {
     const id = avatarId(room);
@@ -155,7 +169,6 @@ export async function prepareAvatars(
     if (icon) icons.set(id, icon);
     else missing.push(room);
   }
-  if (missing.length) background = await queue.available().catch(() => false);
   await concurrent(missing, async room => {
     const id = avatarId(room);
     try {
@@ -166,36 +179,22 @@ export async function prepareAvatars(
         const existing = await readCache(jobPath(cacheDir, id), jobSchema);
         const age = existing ? Date.now() - existing.updatedAt : Infinity;
         if (existing?.state === 'failed' && age >= 0 && age < failureCooldownMs) return;
-        if (background && existing && ['queued', 'downloading'].includes(existing.state) && age >= 0 && age < jobLeaseMs) {
-          pending.add(id);
-          return;
-        }
         const candidate = jobSchema.safeParse({ uid: room.uid, url: room.face, state: 'queued', updatedAt: Date.now() });
         if (!candidate.success) return;
         // Do not overwrite a running worker's state during synchronous fallback.
         if (!existing || !['queued', 'downloading'].includes(existing.state) || age >= jobLeaseMs || age < 0) {
           await atomicWrite(jobPath(cacheDir, id), JSON.stringify(candidate.data));
         }
-        if (background) {
-          if (await queue.add(id, cacheDir).catch(() => false)) { pending.add(id); return; }
-          background = false;
-        }
         await downloadAvatar(id, cacheDir, request);
       } finally { await release(); }
     } catch { /* Auxiliary assets must not prevent opening live rooms. */ }
   });
-  // If pueue disappears midway through scheduling, also finish jobs already enqueued.
-  // Download locks make this safe even if a queued worker starts at the same time.
-  if (background === false) {
-    await concurrent([...pending], async id => { await downloadAvatar(id, cacheDir, request).catch(() => false); });
-    pending.clear();
-  }
-  // Workers may have completed while other tasks were being enqueued.
+  // Other processes may already own a download; reuse their files rather than duplicate it.
+  await concurrent([...pending], async id => { await downloadAvatar(id, cacheDir, request).catch(() => false); });
   for (const room of missing) {
     const id = avatarId(room);
     const icon = await cachedIcon(cacheDir, id);
-    if (icon) { icons.set(id, icon); pending.delete(id); }
-    else if ((await readCache(jobPath(cacheDir, id), jobSchema))?.state === 'failed') pending.delete(id);
+    if (icon) icons.set(id, icon);
   }
-  return { icons, pending: pending.size > 0 };
+  return { icons, pending: false };
 }

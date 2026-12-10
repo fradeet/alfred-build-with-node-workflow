@@ -8,10 +8,62 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { atomicWrite, hash } from '../src/cache.ts';
-import { planAvatarDisplay } from '../src/avatar-dispatch.ts';
+import { dispatchAvatars, downloadAvatarBatch, planAvatarDisplay } from '../src/avatar-dispatch.ts';
+import { avatarId, inspectAvatars } from '../src/avatars.ts';
 import { room } from './fixtures.ts';
 
 const exists = (path: string) => access(path).then(() => true, () => false);
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII=', 'base64');
+
+test('one batch submission persists until execution, shares a three-request pool, and isolates image failures', async t => {
+  const cacheDir = await mkdtemp(join(tmpdir(), 'bi-single-batch-'));
+  t.after(() => rm(cacheDir, { recursive: true, force: true }));
+  const rooms = Array.from({ length: 8 }, (_, index) => ({ ...room(index + 1), face: `https://example.com/${index + 1}.png` }));
+  const id = hash(rooms.map(avatarId).sort().join('\n'));
+  const path = join(cacheDir, 'avatars', 'dispatch', `${id}.json`);
+  await atomicWrite(path, JSON.stringify(rooms.map(({ uid, face }) => ({ uid, face }))));
+  let submissions = 0;
+  await dispatchAvatars(id, cacheDir, '/unused-cli', {
+    available: async () => true,
+    add: async batch => { assert.equal(batch, id); submissions++; return true; },
+  });
+  assert.equal(submissions, 1);
+  assert.equal(await exists(path), true, 'queued tasks must retain their input until executed');
+  const pending = await inspectAvatars(rooms, cacheDir);
+  assert.equal(pending.pending, true);
+  assert.equal(pending.unscheduled.length, 0, 'reruns must not enqueue queued batch members again');
+  let running = 0, peak = 0, requests = 0;
+  const result = await downloadAvatarBatch(id, cacheDir, async input => {
+    requests++;
+    peak = Math.max(peak, ++running);
+    await delay(5);
+    running--;
+    return new Response(String(input).endsWith('/8.png') ? 'invalid image' : png);
+  });
+  assert.deepEqual(result, { downloaded: 7, total: 8 });
+  assert.equal(peak, 3);
+  assert.equal(requests, 9, 'one failed image retries once without aborting the batch');
+  assert.equal(await exists(path), false);
+  const final = await inspectAvatars(rooms, cacheDir);
+  assert.equal(final.icons.size, 7);
+  assert.equal(final.pending, false, 'failure cooldown must stop reruns');
+});
+
+test('failed batch submission downloads in the dispatcher process instead', async t => {
+  const cacheDir = await mkdtemp(join(tmpdir(), 'bi-batch-fallback-'));
+  t.after(() => rm(cacheDir, { recursive: true, force: true }));
+  const rooms = [room(1), room(2)];
+  const id = hash(rooms.map(avatarId).sort().join('\n'));
+  const path = join(cacheDir, 'avatars', 'dispatch', `${id}.json`);
+  await atomicWrite(path, JSON.stringify(rooms));
+  let submissions = 0;
+  await dispatchAvatars(id, cacheDir, '/unused-cli', {
+    available: async () => true, add: async () => { submissions++; return false; },
+  }, async () => new Response(png));
+  assert.equal(submissions, 1);
+  assert.equal((await inspectAvatars(rooms, cacheDir)).icons.size, 2);
+  assert.equal(await exists(path), false);
+});
 
 test('foreground planning does not submit tasks and concurrent reruns reuse the dispatcher', async t => {
   const cacheDir = await mkdtemp(join(tmpdir(), 'bi-dispatch-plan-'));

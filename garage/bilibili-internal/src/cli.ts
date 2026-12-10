@@ -6,7 +6,7 @@ import metadata from '../package.json' with { type: 'json' };
 import { cachedLiveFollowing } from './cache.ts';
 import { avatarIdPattern, downloadAvatar } from './avatars.ts';
 import { liveFollowingFeedback } from './alfred.ts';
-import { batchIdPattern, dispatchAvatars, planAvatarDisplay } from './avatar-dispatch.ts';
+import { batchIdPattern, dispatchAvatars, downloadAvatarBatch, planAvatarDisplay } from './avatar-dispatch.ts';
 import { runtimeConfig } from './config.ts';
 
 const cli = new Command().name(metadata.name).version(metadata.version)
@@ -55,6 +55,19 @@ avatar.command('dispatch').description('Submit a prepared avatar batch in the ba
   .action(async (id: string, options: { cacheDir: string }) => {
     const config = runtimeConfig(options);
     await dispatchAvatars(id, config.cacheDir, config.cliPath);
+  });
+
+avatar.command('download-batch').description('Download a queued avatar batch with three concurrent requests')
+  .addArgument(new Argument('<id>', 'Avatar batch ID').argParser(value => {
+    if (!batchIdPattern.test(value)) throw new InvalidArgumentError('Invalid avatar batch ID.');
+    return value;
+  }))
+  .requiredOption('--cache-dir <directory>', 'Cache directory containing the queued batch')
+  .action(async (id: string, options: { cacheDir: string }) => {
+    const config = runtimeConfig(options);
+    const result = await downloadAvatarBatch(id, config.cacheDir);
+    console.log(`Downloaded ${result.downloaded}/${result.total} avatars.`);
+    if (result.downloaded < result.total) process.exitCode = 1;
   });
 
 try {
