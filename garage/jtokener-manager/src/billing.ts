@@ -5,7 +5,7 @@ import { subtractDecimals, sumDecimals } from './money.ts';
 import { channelId, channelKey, normalizeMappings, upstreams, type ChannelMapping, type Upstream } from './mappings.ts';
 
 // CSV sources: JT is revenue; the remaining sources are upstream costs.
-export const channels = ['jt', 'myu', 'me', 'tyy'] as const;
+export const channels = ['jt', 'myu', 'me', 'tyy', 'xh'] as const;
 export type Channel = typeof channels[number];
 export interface ChannelSummary {
   channel: Channel;
@@ -57,7 +57,7 @@ export async function queryBilling(databaseUrl: string, range: DateRange, mappin
     // Discovery spans all dates. Both SELECTs share a read-only repeatable-read
     // snapshot, so an import cannot appear in one result but not the other.
     const { rows, discovered } = await db.transaction().setIsolationLevel('repeatable read').execute(async tx => {
-      const { rows: [table] } = await sql<{ available: boolean }>`select to_regclass('public.tyy_billing') is not null as available`.execute(tx);
+      const { rows: [table] } = await sql<{ available: boolean; xh_available: boolean }>`select to_regclass('public.tyy_billing') is not null as available, to_regclass('public.xh_billing') is not null as xh_available`.execute(tx);
       let query = tx.selectFrom('jt_billing')
         .select(eb => [
           sql<Channel>`'jt'`.as('source'), 'channel',
@@ -97,6 +97,15 @@ export async function queryBilling(databaseUrl: string, range: DateRange, mappin
           sql<string>`-${eb.fn.coalesce(eb.fn.sum<string>('payable_amount').filterWhere('payable_amount', '<', '0'), zero)}`.as('refunded'),
           sql<string | null>`null::numeric`.as('credits'),
         ]).where('usage_start', '>=', start).where('usage_start', '<', end));
+      }
+      if (table!.xh_available) {
+        query = query.unionAll(tx.selectFrom('xh_billing').select(eb => [
+          sql<Channel>`'xh'`.as('source'), sql<string>`null::text`.as('channel'),
+          eb.fn.countAll<string>().as('records'),
+          eb.fn.countAll<string>().filterWhere('type', '=', 'unfreeze').as('refund_records'),
+          sql<string>`-${eb.fn.coalesce(eb.fn.sum<string>('amount').filterWhere('type', '=', 'usage'), zero)}`.as('consumed'),
+          zero.as('refunded'), sql<string | null>`null::numeric`.as('credits'),
+        ]).where('log_time', '>=', start).where('log_time', '<', end));
       }
       const rows = await query.execute();
       const discovered = await tx.selectFrom('jt_billing')

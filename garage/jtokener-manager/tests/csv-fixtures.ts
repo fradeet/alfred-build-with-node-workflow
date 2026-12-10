@@ -3,6 +3,7 @@ import type { Channel } from '../src/billing.ts';
 
 export function csvRecord(channel: Channel, overrides: Record<string, string> = {}): Record<string, string> {
   const defaults: Record<Channel, Record<string, string>> = {
+    xh: { '时间': '2026/12/10 09:34:51', '类型': 'usage', '模型': '', '金额': '-⚡4.3300', '说明': '实际扣费 (test-model)' },
     tyy: {
       '账期': '202612', '账单类型': '消费-使用', '官网价': '10.000000', '优惠金额': '-1.800000', '应付金额': '8.200000',
       '支付类型': '后付费', '产品名称': 'TokenHub', '计费模式': '按需', '资源ID': 'resource-test', '资源名称': '-',

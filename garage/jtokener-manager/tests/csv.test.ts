@@ -138,3 +138,21 @@ test('TYY accepts selected columns or full exports and preserves identical hourl
   }
   assert.throws(() => parseBillingCsv('tyy', csvText('tyy', [row], csvHeaders.tyy.slice(1))), /headers do not match/);
 });
+
+test('XH normalizes slash dates and signed lightning amounts while retaining original model and detail', () => {
+  const rows = [csvRecord('xh'), csvRecord('xh', { '时间': '2026/12/9 16:19:25', '类型': 'unfreeze', '金额': '+⚡5.59' })];
+  const parsed = parseBillingCsv('xh', csvText('xh', rows));
+  if (parsed.channel !== 'xh') throw new Error();
+  assert.equal(parsed.rows[0]!.amount, '-4.330000');
+  assert.equal(parsed.rows[0]!.log_time, '2026-12-10 09:34:51');
+  assert.equal(parsed.rows[0]!.model, '');
+  assert.equal(parsed.rows[0]!.detail, rows[0]!['说明']);
+  assert.equal(parsed.rows[1]!.amount, '5.590000');
+  assert.equal(parsed.rows[1]!.log_time, '2026-12-09 16:19:25');
+  assert.deepEqual(parseBillingCsv('xh', csvText('xh', rows, [...csvHeaders.xh].reverse())), parsed);
+  for (const overrides of [
+    { '时间': '2026/2/30 09:00:00' }, { '时间': '2026/12/1 24:00:00' },
+    { '金额': '-⚡0.0000001' }, { '金额': '-⚡1e4' }, { '金额': '+⚡1' },
+    { '类型': 'unfreeze', '金额': '-⚡1' }, { '类型': 'unknown' },
+  ]) assert.throws(() => parseBillingCsv('xh', csvText('xh', [csvRecord('xh', overrides)])), /CSV record 1/);
+});

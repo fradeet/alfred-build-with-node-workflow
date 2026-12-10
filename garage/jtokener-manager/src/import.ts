@@ -45,6 +45,12 @@ export async function importBillingCsv(databaseUrl: string, channel: Channel, fi
           const result = await tx.insertInto('tyy_billing').values(parsed.rows.slice(offset, offset + 250)).executeTakeFirstOrThrow();
           inserted += Number(result.numInsertedOrUpdatedRows);
         }
+      } else if (parsed.channel === 'xh') {
+        for (let offset = 0; offset < parsed.rows.length; offset += 250) {
+          const result = await tx.insertInto('xh_billing').values(parsed.rows.slice(offset, offset + 250))
+            .onConflict(oc => oc.column('log_time').doNothing()).executeTakeFirstOrThrow();
+          inserted += Number(result.numInsertedOrUpdatedRows);
+        }
       } else if (parsed.channel === 'jt' || parsed.channel === 'me') {
         for (let offset = 0; offset < parsed.rows.length; offset += 250) {
           const result = parsed.channel === 'jt'

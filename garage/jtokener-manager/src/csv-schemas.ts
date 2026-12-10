@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { sumDecimals } from './money.ts';
 import { validateDate } from './dates.ts';
-import type { JtBillingInsert, MeBillingInsert, MyuBillingInsert, TyyBillingInsert } from './database.ts';
+import type { JtBillingInsert, MeBillingInsert, MyuBillingInsert, TyyBillingInsert, XhBillingInsert } from './database.ts';
 
 const text = z.string();
 const required = text.trim().min(1, 'is required');
@@ -105,3 +106,22 @@ export const tyyCsvRowSchema = z.object({
   usage_duration: row['使用时长'], usage_quantity: row['使用量'], unit_price: row['计费单价'],
   billing_unit: row['计费单位'], order_no: row['订单号'],
 } satisfies TyyBillingInsert));
+
+const xhTimestamp = text.trim().transform(value => {
+  const match = /^(\d{4})\/(\d{1,2})\/(\d{1,2}) (\d{1,2}):(\d{2}):(\d{2})$/.exec(value);
+  return match ? `${match[1]}-${match[2]!.padStart(2, '0')}-${match[3]!.padStart(2, '0')} ${match[4]!.padStart(2, '0')}:${match[5]}:${match[6]}` : value;
+}).pipe(timestamp);
+const xhAmount = text.trim().pipe(z.string().regex(/^[+-]?⚡?\d+(?:\.\d+)?$/, 'must be a signed lightning amount'))
+  .transform(value => value.replace('⚡', '').replace(/^\+/, '')).pipe(decimal(6, 20))
+  .transform(value => sumDecimals([value, '0.000000']));
+
+export const xhCsvRowSchema = z.object({
+  '时间': xhTimestamp, '类型': z.enum(['usage', 'unfreeze']), '模型': text, '金额': xhAmount, '说明': text,
+}).transform((row, ctx) => {
+  if ((row['类型'] === 'usage' && BigInt(row['金额'].replace('.', '')) > 0n)
+    || (row['类型'] === 'unfreeze' && BigInt(row['金额'].replace('.', '')) < 0n)) {
+    ctx.addIssue({ code: 'custom', path: ['金额'], message: 'must be nonpositive for usage and nonnegative for unfreeze' });
+    return z.NEVER;
+  }
+  return { log_time: row['时间'], type: row['类型'], model: row['模型'], amount: row['金额'], detail: row['说明'] } satisfies XhBillingInsert;
+});

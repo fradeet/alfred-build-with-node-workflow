@@ -41,6 +41,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
     started = true;
     admin = new Pool({ connectionString: url, max: 1 });
     await admin.query(await readFile(new URL('../migrations/001-tyy-billing.sql', import.meta.url), 'utf8'));
+    await admin.query(await readFile(new URL('../migrations/002-xh-billing.sql', import.meta.url), 'utf8'));
     await admin.query(`
       CREATE TABLE public.jt_billing (
         id bigserial PRIMARY KEY, log_time timestamp, type text, username text, token_name text, group_name text,
@@ -127,12 +128,13 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         { channel: 'myu', records: '2', refundRecords: '1', consumedCny: '2.123456', refundedCny: '0.100000', netCny: '2.023456', credits: null },
         { channel: 'me', records: '4', refundRecords: '2', consumedCny: '1.242549', refundedCny: '0', netCny: '1.242549', credits: '125.51' },
         { channel: 'tyy', records: '0', refundRecords: '0', consumedCny: '0', refundedCny: '0', netCny: '0', credits: null },
+        { channel: 'xh', records: '0', refundRecords: '0', consumedCny: '0', refundedCny: '0', netCny: '0', credits: null },
       ]);
     });
-    await t.test('empty range returns four zero rows and negative refund-only ranges survive', async () => {
+    await t.test('empty range returns five zero rows and negative refund-only ranges survive', async () => {
       const empty = await queryBilling(readerUrl, { start: '2027-01-01', end: '2027-01-01' });
       assert.equal(Number(empty.revenueCny), 0);
-      assert.equal(empty.channels.length, 4);
+      assert.equal(empty.channels.length, 5);
       for (const row of empty.channels) assert.equal(row.records, '0');
       const emptyUI = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);
       assert.equal(emptyUI.update.ids.profitAmount.text, '—');
@@ -317,7 +319,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         Object.values(value).forEach(walk);
       }
       walk(ui.window.root);
-      assert.deepEqual(components.get('importChannel').items.map((item: any) => item.value), ['jt', 'myu', 'me', 'tyy']);
+      assert.deepEqual(components.get('importChannel').items.map((item: any) => item.value), ['jt', 'myu', 'me', 'tyy', 'xh']);
       const dialog = importButton.events[0].action.src.opendialog;
       assert.equal(dialog.multiselect, false);
       assert.equal(dialog.setvariable, 'import_file');
@@ -458,6 +460,59 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       const stored = await admin!.query("SELECT channel FROM jt_billing WHERE request_id='id-old'");
       assert.equal(stored.rows[0].channel, '#9 To 文本模型');
 
+    });
+    await t.test('XH uses timestamp identity, excludes unfreeze, maps cost and rolls back later batch failures', async () => {
+      const file = join(directory, 'XH billing.csv');
+      const row = csvRecord('xh', { '时间': '2026/12/21 00:00:00' });
+      const release = csvRecord('xh', { '时间': '2026/12/21 23:59:59', '类型': 'unfreeze', '金额': '+⚡50.00', '说明': '退款: 上游失败 (test)' });
+      await writeFile(file, csvText('xh', [row, row, release]));
+      assert.deepEqual(await importBillingCsv(writerUrl, 'xh', file), { channel: 'xh', records: 3, inserted: 2, skipped: 1 });
+      // Different payload at the same timestamp does not overwrite history.
+      await writeFile(file, csvText('xh', [{ ...row, '金额': '-⚡99' }, release]));
+      assert.equal((await importBillingCsv(writerUrl, 'xh', file)).inserted, 0);
+      const summary = await queryBilling(readerUrl, { start: '2026-12-21', end: '2026-12-21' });
+      assert.deepEqual(summary.channels.find(r => r.channel === 'xh'), {
+        channel: 'xh', records: '2', refundRecords: '1', consumedCny: '4.330000', refundedCny: '0', netCny: '4.330000', credits: null,
+      });
+      const unfreezeOnly = await queryBilling(readerUrl, { start: '2026-12-22', end: '2026-12-22' });
+      assert.equal(unfreezeOnly.channels.find(r => r.channel === 'xh')!.records, '0');
+      await admin!.query("INSERT INTO jt_billing (log_time,type,channel,cost) VALUES ('2026-12-21 01:00:00','消耗','#88 XH',10)");
+      const mapped = await run(['billing', 'summary', '--start', '2026-12-21', '--end', '2026-12-21', '--channel-mappings', 'xh=88']);
+      assert.equal(mapped.profitCny, '5.670000');
+      assert.equal(mapped.upstreams.find((r: any) => r.upstream === 'xh').costCny, '4.330000');
+      const stored = (await admin!.query("SELECT model,detail FROM xh_billing WHERE log_time='2026-12-21 00:00:00'")).rows[0];
+      assert.equal(stored.model, '');
+      assert.equal(stored.detail, row['说明']);
+      // The second batch fails, so none of the first 250 records are stored.
+      await admin!.query("ALTER TABLE xh_billing ADD CONSTRAINT reject_xh_test CHECK (detail <> 'reject-import')");
+      const rows = Array.from({ length: 251 }, (_, i) => csvRecord('xh', {
+        '时间': `2026/12/23 ${String(Math.floor(i/3600)).padStart(2,'0')}:${String(Math.floor(i/60)%60).padStart(2,'0')}:${String(i%60).padStart(2,'0')}`,
+        '说明': i === 250 ? 'reject-import' : 'normal',
+      }));
+      await writeFile(file, csvText('xh', rows));
+      await assert.rejects(importBillingCsv(writerUrl, 'xh', file));
+      assert.equal((await admin!.query("SELECT count(*) FROM xh_billing WHERE log_time::date='2026-12-23'")).rows[0].count, '0');
+      await admin!.query('ALTER TABLE xh_billing DROP CONSTRAINT reject_xh_test');
+      await writeFile(file, csvText('xh', [csvRecord('xh', { '时间': '2026/12/24 12:00:00' })]));
+      const concurrent = await Promise.all([importBillingCsv(writerUrl, 'xh', file), importBillingCsv(writerUrl, 'xh', file)]);
+      assert.equal(concurrent.reduce((sum,r)=>sum+r.inserted,0), 1);
+      await assert.rejects(importBillingCsv(readerUrl, 'xh', file));
+      const uiResult = await run(['billing','summary','--start','2026-12-21','--end','2026-12-21','--channel-mappings','xh=88','--output-format','ui']);
+      assert.equal(uiResult.update.ids.xh_cost.text, '¥4.33');
+      assert.equal(uiResult.update.ids.xh_profit.text, '¥5.67');
+    });
+    await t.test('XH unfreeze-only dates have records and zero cost; pending migration does not break old reports', async () => {
+      const file = join(directory, 'XH unfreeze.csv');
+      await writeFile(file, csvText('xh', [csvRecord('xh', { '时间': '2026/12/22 12:00:00', '类型': 'unfreeze', '金额': '+⚡100' })]));
+      await importBillingCsv(writerUrl, 'xh', file);
+      const summary = await queryBilling(readerUrl, { start:'2026-12-22', end:'2026-12-22' });
+      assert.equal(summary.channels.find(r=>r.channel==='xh')!.records,'1');
+      assert.equal(Number(summary.channels.find(r=>r.channel==='xh')!.netCny),0);
+      await admin!.query('ALTER TABLE xh_billing RENAME TO xh_billing_pending');
+      try {
+        const report = await queryBilling(readerUrl, { start:'2026-12-21', end:'2026-12-21' });
+        assert.equal(report.channels.find(r=>r.channel==='xh')!.records,'0');
+      } finally { await admin!.query('ALTER TABLE xh_billing_pending RENAME TO xh_billing'); }
     });
     await t.test('empty UI results are explicit and database failures clear stale amounts without exposing connection details', async () => {
       const empty = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);

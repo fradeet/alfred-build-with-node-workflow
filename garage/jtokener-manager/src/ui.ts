@@ -37,7 +37,7 @@ const importControls = {
     label('CSV source'),
     {
       type: 'picker', id: 'importChannel', selected: 'jt',
-      items: [{ text: 'JT revenue', value: 'jt' }, { text: 'MYU cost', value: 'myu' }, { text: 'ME cost', value: 'me' }, { text: 'TYY cost', value: 'tyy' }],
+      items: [{ text: 'JT revenue', value: 'jt' }, { text: 'MYU cost', value: 'myu' }, { text: 'ME cost', value: 'me' }, { text: 'TYY cost', value: 'tyy' }, { text: 'XH cost', value: 'xh' }],
       accessibility: { label: 'CSV source' },
       events: [{ triggers: 'changed', action: { type: 'json', src: csvSourceChanged() } }],
     },
@@ -104,7 +104,7 @@ const mappingControls = {
         },
       ],
     },
-    label('Edit Channel mappings in Workflow Configuration, then reopen this window. One upstream per line: myu=9,12 · me=3 · tyy=15.', {
+    label('Edit Channel mappings in Workflow Configuration, then reopen this window. One upstream per line: myu=9,12 · me=3 · tyy=15 · xh=20.', {
       id: 'mappingStatus', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap',
     }),
     { ...panelButton('Done'), constraints: leftAligned },
@@ -116,7 +116,7 @@ const tableComponents: TableCell[] = ['Upstream', 'JT net revenue', 'Net cost', 
   ...label(text, { font: { size: 12, weight: 'semibold' }, colour: 'secondaryLabelColor', textalign: col === 0 ? 'left' : 'right' }),
   constraints: { grid: { row: 0, col, colweight: col === 0 ? 1 : 0.6 } },
 }));
-for (const [index, channel] of (['myu', 'me', 'tyy', 'unmapped'] as const).entries()) {
+for (const [index, channel] of (['myu', 'me', 'tyy', 'xh', 'unmapped'] as const).entries()) {
   tableComponents.push({
     type: 'view', layout: 'inline', direction: 'vertical', spacing: 4,
     constraints: { grid: { row: (index + 1) * 2, col: 0, colweight: 1 } },
@@ -144,11 +144,11 @@ const totals = {
 } as const satisfies ViewFor<'flex'>;
 
 const reportTable = {
-  type: 'view', layout: 'flex', rows: 9, cols: 4, spacing: 10,
-  constraints: { size: { height: 266 } },
+  type: 'view', layout: 'flex', rows: 11, cols: 4, spacing: 10,
+  constraints: { size: { height: 320 } },
   components: [
     ...tableComponents,
-    ...[1, 3, 5, 7].map(row => ({
+    ...[1, 3, 5, 7, 9].map(row => ({
       type: 'view', background: 'separatorColor', constraints: {
         size: { height: 1 }, grid: { row, col: 0, colspan: 4 },
       },
@@ -160,7 +160,7 @@ export const ui = {
   variablesconfig: Object.fromEntries([...workflowDatabaseVariables, ...workflowMappingVariables].map(name => [name, { src: 'variable', scriptenv: true } as const])),
   iconpath: '../icon.png',
   window: {
-    title: 'Jtokener Revenue & Costs', size: { width: 1000, height: 920 }, minsize: { width: 960, height: 900 },
+    title: 'Jtokener Revenue & Costs',
     root: {
       type: 'view', layout: 'inline', direction: 'vertical', padding: 20, spacing: 12,
       events: [{ triggers: 'launched', action: queryActions('today') }],
@@ -204,6 +204,7 @@ export const ui = {
               label('Calculation details', { font: { size: 15, weight: 'semibold' } }),
               label('Mapped gross profit: —', { id: 'mappedProfit', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
               label('ME: 1 credit = ¥0.0099. Refund status does not change cost.', { id: 'meCredits', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
+              label('XH: ⚡1 = ¥1. Only usage counts as cost; unfreeze is excluded.', { colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
               label('Gross profit = JT net revenue − imported upstream net cost. No records does not confirm that an export is complete.', { colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
               { ...panelButton('Done'), constraints: leftAligned },
             ] },

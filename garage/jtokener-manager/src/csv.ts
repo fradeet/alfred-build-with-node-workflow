@@ -2,10 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { parse, CsvError } from 'csv-parse/sync';
 import { z } from 'zod';
 import { InputError } from './dates.ts';
-import { jtCsvRowSchema, myuCsvRowSchema, meCsvRowSchema, tyyCsvRowSchema } from './csv-schemas.ts';
+import { jtCsvRowSchema, myuCsvRowSchema, meCsvRowSchema, tyyCsvRowSchema, xhCsvRowSchema } from './csv-schemas.ts';
 import type { Channel } from './billing.ts';
 
 export const csvHeaders = {
+  xh: ['时间', '类型', '模型', '金额', '说明'],
   tyy: ['账期', '账单类型', '官网价', '优惠金额', '应付金额', '支付类型', '产品名称', '计费模式', '资源ID', '资源名称', '规格', '消费时间', '交易时间', '使用量类型', '使用时长', '使用量', '计费单价', '计费单位', '订单号'],
   jt: ['时间', '类型', '用户', '令牌', '分组', '模型', '渠道', '流', '输入 Token', '输出 Token', '缓存读取', '缓存写入', '费用', '耗时', 'IP', '请求 ID', '详情'],
   myu: ['时间', '平台日志ID', '用户名', '令牌名称', '分组', '类型', '模型名称', '输入tokens', '输入（不含缓存命中）Token', '输出tokens', '缓存命中', '缓存创建', '额度'],
@@ -16,7 +17,8 @@ export type ParsedBillingCsv =
   | { channel: 'jt'; rows: z.infer<typeof jtCsvRowSchema>[] }
   | { channel: 'myu'; rows: z.infer<typeof myuCsvRowSchema>[] }
   | { channel: 'me'; rows: z.infer<typeof meCsvRowSchema>[] }
-  | { channel: 'tyy'; rows: z.infer<typeof tyyCsvRowSchema>[] };
+  | { channel: 'tyy'; rows: z.infer<typeof tyyCsvRowSchema>[] }
+  | { channel: 'xh'; rows: z.infer<typeof xhCsvRowSchema>[] };
 
 export function parseBillingCsv(channel: Channel, text: string): ParsedBillingCsv {
   let records: unknown[];
@@ -49,6 +51,7 @@ export function parseBillingCsv(channel: Channel, text: string): ParsedBillingCs
     return result.data;
   });
 
+  if (channel === 'xh') return { channel, rows: mapRows(xhCsvRowSchema) };
   if (channel === 'tyy') return { channel, rows: mapRows(tyyCsvRowSchema) };
   if (channel === 'jt') return { channel, rows: mapRows(jtCsvRowSchema) };
   if (channel === 'myu') return { channel, rows: mapRows(myuCsvRowSchema) };

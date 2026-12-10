@@ -10,6 +10,7 @@
 |---|---|---|---|
 | `myu_billing` | `myu_logs_export_YYYY-MM-DD.csv`（13 列，无引号） | myu 平台消费账单（含视频模型） | `(log_id, log_time)` |
 | `me_billing` | `me-h3-api-usage.csv`（9 列，无引号） | MiniMax H3 API 积分用量 | `request_id`（单列唯一） |
+| `xh_billing` | `billing-YYYY-MM-DD.csv`（5 列） | XH 上游成本，⚡1 = ¥1 | `log_time`（用户确认时间单列唯一） |
 | `tyy_billing` | `*-账单详情（使用量明细）.csv`（仅存所选 19 列；消费时间拆为起止列） | TYY TokenHub 上游成本 | 无来源记录唯一键，按账期整体替换 |
 | `jt_billing` | `jtokener_usage-logs-*.csv`（17 列，全字段带引号） | jtokener 平台用量明细 | `(request_id, log_time)` |
 
@@ -24,6 +25,12 @@ TYY 不去重；UI 先选择文件，再从 Billing period 下拉框选单个账
 成本直接汇总应付金额，不重复扣优惠，不按账期替代消费日期。样例 202612 的消费实际在 11 月，91 条应付合计 ¥1047.004225。仅接受已核对的「消费-使用」，其他账单类型先拒绝。规格保留原文；无请求级 ID，不做请求级配对。
 
 JT 到 TYY 的归属在 Workflow Configuration 的 Channel mappings 中静态配置，例如 `tyy=15,18`。数据库未迁移时原有查询仍可用，TYY 返回零记录。迁移、权限和 CLI 示例见 README。
+
+## XH 导入补充
+
+首次执行 `migrations/002-xh-billing.sql`。保存时间、类型、模型、金额、说明；`log_time` 单列唯一，重复时间跳过、不覆盖。时间按 CSV 的本地时间解释为 Asia/Shanghai。金额保留正负号，NUMERIC(20,6) 存储，⚡1 = ¥1。
+
+成本仅取 usage 的负数 amount 取反，unfreeze 完整入库但不计入花费，也不冲减花费。示例 2026-12-03 至 2026-12-10，共 20 条（18 usage、2 unfreeze），成本 ¥57.3184；+⚡11.58 unfreeze 不参与成本。未知类型和错误金额符号拒绝导入。映射支持 `xh=ID列表`。
 
 ## 3. 导入方法
 
@@ -52,9 +59,9 @@ perl -CSD -pe 's/\x{FEFF}//; s/[\x{FFE5}\x{A5}]//g' /path/to/jtokener_usage-logs
 
 ## 4. 数据语义与对账注意（重点）
 
-四张表是四个账单来源：`jt_billing` 为对外计费收入，`myu_billing`、`me_billing`、`tyy_billing` 为上游成本；导入的上游记录全部来自 JT 调用。`jt_billing.channel` 保留原始文本，例如 `#9 To 文本模型`；查询时提取开头的数字 ID `9`，按 ID 手动映射到 MYU、ME 或 TYY。同一 ID 改名后沿用映射，多个 ID 可以共用一个上游；没有 ID 的历史字段保持未映射。映射由 Alfred Workflow Configuration 的多行 `JTM_CHANNEL_MAPPINGS` 静态配置，每行 `myu=9,12`、`me=3` 或 `tyy=15,18`，仅支持数字渠道 ID，未配置或没有 ID 的历史名称保持未映射。UI 的 View mappings… 只查看映射，修改配置后重新打开窗口。旧 JSON 文件不再读取或写入，配置不按数据库自动隔离。映射变化不改写账单，历史账单无需重新导入。
+五张表是五个账单来源：`jt_billing` 为对外计费收入，`myu_billing`、`me_billing`、`tyy_billing`、`xh_billing` 为上游成本；导入的上游记录全部来自 JT 调用。`jt_billing.channel` 保留原始文本，例如 `#9 To 文本模型`；查询时提取开头的数字 ID `9`，按 ID 手动映射到 MYU、ME、TYY 或 XH。同一 ID 改名后沿用映射，多个 ID 可以共用一个上游；没有 ID 的历史字段保持未映射。映射由 Alfred Workflow Configuration 的多行 `JTM_CHANNEL_MAPPINGS` 静态配置，每行 `myu=9,12`、`me=3` 、`tyy=15,18` 或 `xh=20`，仅支持数字渠道 ID，未配置或没有 ID 的历史名称保持未映射。UI 的 View mappings… 只查看映射，修改配置后重新打开窗口。旧 JSON 文件不再读取或写入，配置不按数据库自动隔离。映射变化不改写账单，历史账单无需重新导入。
 
-报表按上游展示 JT 净收入、上游净成本及两者之差（毛利），成本每个上游只汇总一次，四张表的净额不能相加作为总支出。当前区间存在未映射 JT 记录时，整体毛利为空；未映射收入单列。具体映射和缺失数据处理见 [README](README.md#渠道映射)。
+报表按上游展示 JT 净收入、上游净成本及两者之差（毛利），成本每个上游只汇总一次，五张表的净额不能相加作为总支出。当前区间存在未映射 JT 记录时，整体毛利为空；未映射收入单列。具体映射和缺失数据处理见 [README](README.md#渠道映射)。
 
 原三个来源的「退款/冲正」记法**互不相同**，汇总时务必区分：
 

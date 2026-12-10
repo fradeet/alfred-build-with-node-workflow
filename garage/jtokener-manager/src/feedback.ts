@@ -25,7 +25,7 @@ function clearedAmounts(enabled = false): Record<string, ComponentUpdate> {
     totalAmount: { text: '—', tooltip: '' }, costAmount: { text: '—', tooltip: '' },
     profitAmount: { text: '—', tooltip: '' },
     totalAmountHint: { text: 'JT net revenue in selected range' },
-    costAmountHint: { text: 'Imported MYU + ME + TYY costs' },
+    costAmountHint: { text: 'Imported MYU + ME + TYY + XH costs' },
     profitAmountHint: { text: 'Query to calculate gross profit' },
     resolveMappingsButton: { hidden: true, enabled: false },
     unmapped_name: { colour: 'secondaryLabelColor' },
@@ -33,7 +33,7 @@ function clearedAmounts(enabled = false): Record<string, ComponentUpdate> {
     mappingChannel: { enabled, items: [{ text: 'Query to view mappings', value: '__select__' }], selected: '__select__' },
     meCredits: { text: 'ME: 1 credit = ¥0.0099. Refund status does not change cost.' },
   };
-  for (const channel of ['myu', 'me', 'tyy', 'unmapped']) {
+  for (const channel of ['myu', 'me', 'tyy', 'xh', 'unmapped']) {
     for (const field of ['revenue', 'cost', 'profit', 'records']) ids[`${channel}_${field}`] = { text: '—', tooltip: '' };
   }
   return ids;
@@ -63,7 +63,7 @@ export function reportSucceeded(report: BillingReport) {
     totalAmount: money(report.revenueCny), costAmount: money(report.costCny),
     profitAmount: report.profitCny === null || records === 0n ? { text: '—', tooltip: records === 0n ? 'No billing records in this date range.' : 'Map every JT channel in this date range to calculate overall gross profit.' } : money(report.profitCny),
     totalAmountHint: { text: `${report.channels.find(row => row.channel === 'jt')!.records} JT records` },
-    costAmountHint: { text: 'Imported MYU + ME + TYY costs' },
+    costAmountHint: { text: 'Imported MYU + ME + TYY + XH costs' },
     profitAmountHint: {
       text: records === 0n ? 'No records in selected range' : report.profitCny === null
         ? `Mapped gross profit: ${formatCny(report.mappedProfitCny)} · Partial` : 'JT revenue − imported cost',

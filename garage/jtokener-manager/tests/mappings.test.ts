@@ -55,3 +55,8 @@ test('revenue and cost arithmetic remains exact beyond floating point precision 
   assert.equal(sumDecimals(['-0.500', '0.50']), '0.000');
   assert.equal(sumDecimals([]), '0');
 });
+
+test('XH is a static upstream and participates in cross-upstream conflict validation', () => {
+  assert.deepEqual(parseChannelMappings('myu=9\nxh=#088'), [{ channel:'#9', upstream:'myu' }, { channel:'#88', upstream:'xh' }]);
+  assert.throws(()=>parseChannelMappings('xh=88\ntyy=#088'), /line 2: Channel #88 is already assigned to XH/);
+});

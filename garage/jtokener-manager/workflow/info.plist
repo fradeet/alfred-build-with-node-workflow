@@ -191,7 +191,10 @@
 				<integer>0</integer>
 			</dict>
 			<key>description</key>
-			<string>One upstream per line, e.g. myu=9,12&#10;me=3&#10;tyy=15,18. IDs may include #. Leave blank for all channels unmapped.</string>
+			<string>One upstream per line, e.g. myu=9,12
+me=3
+tyy=15,18
+xh=20. IDs may include #. Leave blank for all channels unmapped.</string>
 			<key>label</key>
 			<string>Channel mappings</string>
 			<key>type</key>
