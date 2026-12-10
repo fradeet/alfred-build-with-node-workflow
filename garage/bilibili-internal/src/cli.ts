@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { Argument, Command, CommanderError, InvalidArgumentError, Option } from 'commander';
 import type { ScriptFilter } from 'alfred-types';
-import { listLiveFollowing } from './following.ts';
+import { defaultPagination, listLiveFollowing } from './following.ts';
 import metadata from '../package.json' with { type: 'json' };
 import { cachedLiveFollowing } from './cache.ts';
 import { avatarIdPattern, downloadAvatar } from './avatars.ts';
@@ -11,18 +11,28 @@ import { runtimeConfig } from './config.ts';
 
 const cli = new Command().name(metadata.name).version(metadata.version)
   .exitOverride().configureOutput({ writeErr: () => {} });
+function positiveInteger(value: string): number {
+  const number = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(number) || number < 1) {
+    throw new InvalidArgumentError('Expected a positive integer.');
+  }
+  return number;
+}
 cli.command('following').description('Followed Bilibili streamers')
-  .command('live').description('List followed streamers currently live')
+  .command('live').description('List live followed streamers from one page')
+  .addOption(new Option('--page <number>', 'Page number, starting at 1').argParser(positiveInteger).default(defaultPagination.page))
+  .addOption(new Option('--page-size <number>', 'Number of entries to request per page').argParser(positiveInteger).default(defaultPagination.pageSize))
   .addOption(new Option('--output-format <format>').choices(['json', 'alfred']).default('json'))
   .option('--cache-dir <directory>', 'Cache directory (defaults to Alfred cache or the system temporary directory)')
-  .action(async (options: { outputFormat: string; cacheDir?: string }) => {
+  .action(async (options: { outputFormat: string; cacheDir?: string; page: number; pageSize: number }) => {
     const config = runtimeConfig(options);
+    const pagination = { page: options.page, pageSize: options.pageSize };
     if (options.outputFormat === 'json') {
-      const rooms = await listLiveFollowing(config.cookie);
+      const rooms = await listLiveFollowing(config.cookie, pagination);
       console.log(JSON.stringify(rooms));
       return;
     }
-    const rooms = await cachedLiveFollowing(config.cookie, config.cacheDir);
+    const rooms = await cachedLiveFollowing(config.cookie, config.cacheDir, pagination);
     const plan = await planAvatarDisplay(rooms, config.cacheDir, config.cliPath);
     const output = liveFollowingFeedback(rooms, plan.avatars, config.pollStartedAt);
     await new Promise<void>((resolve, reject) => {

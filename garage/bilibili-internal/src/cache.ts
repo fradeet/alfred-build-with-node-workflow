@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { listLiveFollowing } from './following.ts';
-import { followingRoomSchema } from './schemas.ts';
+import { defaultPagination, listLiveFollowing, validatePagination } from './following.ts';
+import { followingRoomSchema, type FollowingPagination } from './schemas.ts';
 
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -45,16 +45,21 @@ export async function acquireLock(path: string, leaseMs: number): Promise<(() =>
 
 const snapshotSchema = z.object({
   createdAt: z.int().nonnegative().meta({ description: '列表快照写入时间，毫秒时间戳。' }),
-  rooms: z.array(followingRoomSchema).meta({ description: '当前账户正在直播的关注房间。' }),
+  rooms: z.array(followingRoomSchema).meta({ description: '当前账户指定页内正在直播的关注房间。' }),
 }).meta({ title: 'FollowingSnapshot', description: '不含认证信息的短时列表缓存。' });
 
-export async function cachedLiveFollowing(cookie: string, cacheDir: string, request: typeof fetch = fetch) {
+export function followingSnapshotPath(cacheDir: string, cookie: string, pagination: FollowingPagination = defaultPagination) {
+  const { page, pageSize } = validatePagination(pagination);
+  return join(cacheDir, 'following', hash(cookie.trim()), `page-${page}-size-${pageSize}.json`);
+}
+
+export async function cachedLiveFollowing(cookie: string, cacheDir: string, pagination: FollowingPagination = defaultPagination, request: typeof fetch = fetch) {
   if (!cookie.trim()) throw new Error('Bilibili cookies are missing. Run Update Auth Cookies first.');
   if (/[\r\n]/.test(cookie)) throw new Error('Invalid Bilibili cookies.');
-  const path = join(cacheDir, 'following', hash(cookie.trim()), 'snapshot.json');
+  const path = followingSnapshotPath(cacheDir, cookie, pagination);
   const cached = await readCache(path, snapshotSchema);
   if (cached && Date.now() >= cached.createdAt && Date.now() - cached.createdAt < 60_000) return cached.rooms;
-  const rooms = await listLiveFollowing(cookie, request);
+  const rooms = await listLiveFollowing(cookie, pagination, request);
   // Cache failure must not hide a successfully fetched list.
   await atomicWrite(path, JSON.stringify({ createdAt: Date.now(), rooms })).catch(() => {});
   return rooms;

@@ -1,7 +1,15 @@
 import { httpGet } from './http.ts';
-import { followingSuccessResponseSchema, responseEnvelopeSchema, type FollowingPage, type LiveRoom } from './schemas.ts';
+import { followingPaginationSchema, followingSuccessResponseSchema, responseEnvelopeSchema, type FollowingPage, type FollowingPagination, type LiveRoom } from './schemas.ts';
 
 export type { LiveRoom } from './schemas.ts';
+
+export const defaultPagination: FollowingPagination = { page: 1, pageSize: 9 };
+
+export function validatePagination(pagination: FollowingPagination): FollowingPagination {
+  const result = followingPaginationSchema.safeParse(pagination);
+  if (!result.success) throw new Error('Invalid Bilibili pagination parameters.');
+  return result.data;
+}
 
 function parsePage(value: unknown): FollowingPage {
   const response = responseEnvelopeSchema.safeParse(value);
@@ -19,28 +27,24 @@ function parsePage(value: unknown): FollowingPage {
   return page.data.data;
 }
 
-export async function listLiveFollowing(cookie: string, request: typeof fetch = fetch): Promise<LiveRoom[]> {
+export async function listLiveFollowing(cookie: string, pagination: FollowingPagination = defaultPagination, request: typeof fetch = fetch): Promise<LiveRoom[]> {
   cookie = cookie.trim();
   if (!cookie) throw new Error('Bilibili cookies are missing. Run Update Auth Cookies first.');
   if (/[\r\n]/.test(cookie)) throw new Error('Invalid Bilibili cookies.');
+  const { page, pageSize } = validatePagination(pagination);
   const rooms = new Map<number, LiveRoom>();
-  let totalPage = 1;
-  for (let page = 1; page <= totalPage; page++) {
-    const url = new URL('https://api.live.bilibili.com/xlive/web-ucenter/user/following');
-    url.search = new URLSearchParams({ page: String(page), page_size: '9', ignoreRecord: '1', hit_ab: 'true' }).toString();
-    const response = await httpGet(url, {
-      headers: {
-        Cookie: cookie,
-        Accept: 'application/json',
-      },
-      redirect: 'error',
-      signal: AbortSignal.timeout(15_000),
-    }, request);
-    if (!response.ok) throw new Error(`Bilibili HTTP error (${response.status}).`);
-    const result = parsePage(await response.json());
-    // Freeze the first page's bound; never stop merely because an offline room appears.
-    if (page === 1) totalPage = result.totalPage;
-    for (const room of result.list) rooms.set(room.roomid, room);
-  }
+  const url = new URL('https://api.live.bilibili.com/xlive/web-ucenter/user/following');
+  url.search = new URLSearchParams({ page: String(page), page_size: String(pageSize), ignoreRecord: '1', hit_ab: 'true' }).toString();
+  const response = await httpGet(url, {
+    headers: {
+      Cookie: cookie,
+      Accept: 'application/json',
+    },
+    redirect: 'error',
+    signal: AbortSignal.timeout(15_000),
+  }, request);
+  if (!response.ok) throw new Error(`Bilibili HTTP error (${response.status}).`);
+  const result = parsePage(await response.json());
+  for (const room of result.list) rooms.set(room.roomid, room);
   return [...rooms.values()].filter(room => room.live_status === 1);
 }

@@ -181,11 +181,11 @@
 				<key>argumenttrimmode</key>
 				<integer>0</integer>
 				<key>argumenttype</key>
-				<integer>2</integer>
+				<integer>1</integer>
 				<key>escaping</key>
 				<integer>102</integer>
 				<key>keyword</key>
-				<string>bilive</string>
+				<string>{var:BI_GET_LIVE_KEYWORD}</string>
 				<key>queuedelaycustom</key>
 				<integer>3</integer>
 				<key>queuedelayimmediatelyinitially</key>
@@ -197,7 +197,7 @@
 				<key>runningsubtext</key>
 				<string>Loading...</string>
 				<key>script</key>
-				<string>./cli following live --output-format alfred</string>
+				<string>exec ./cli following live --page "${BI_LIVE_PAGE:-1}" --page-size "${BI_LIVE_PER_PAGE:-9}" --output-format alfred</string>
 				<key>scriptargtype</key>
 				<integer>1</integer>
 				<key>scriptfile</key>
@@ -205,13 +205,13 @@
 				<key>skipuniversalaction</key>
 				<true/>
 				<key>subtext</key>
-				<string></string>
+				<string>Get the people who are broadcasting live on the follow list</string>
 				<key>title</key>
 				<string>Bilibili Live Streamer</string>
 				<key>type</key>
 				<integer>0</integer>
 				<key>withspace</key>
-				<false/>
+				<true/>
 			</dict>
 			<key>type</key>
 			<string>alfred.workflow.input.scriptfilter</string>
@@ -243,6 +243,8 @@
 		</dict>
 		<key>7D837266-1DFC-49C1-B905-18D1B5A1444F</key>
 		<dict>
+			<key>note</key>
+			<string>Get the live broadcast anchor, just like the list on the left of the dynamic page.</string>
 			<key>xpos</key>
 			<real>50</real>
 			<key>ypos</key>
@@ -269,6 +271,27 @@
 			<key>config</key>
 			<dict>
 				<key>default</key>
+				<string></string>
+				<key>placeholder</key>
+				<string>SESSDATA=...;</string>
+				<key>required</key>
+				<true/>
+				<key>trim</key>
+				<true/>
+			</dict>
+			<key>description</key>
+			<string>Cookies used for internal (browser) API authentication.</string>
+			<key>label</key>
+			<string>Cookies</string>
+			<key>type</key>
+			<string>textfield</string>
+			<key>variable</key>
+			<string>BI_BILIBILI_COOKIES</string>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>default</key>
 				<string>biuc</string>
 				<key>placeholder</key>
 				<string>biuc</string>
@@ -290,9 +313,9 @@
 			<key>config</key>
 			<dict>
 				<key>default</key>
-				<string></string>
+				<string>bilive</string>
 				<key>placeholder</key>
-				<string></string>
+				<string>bilive</string>
 				<key>required</key>
 				<false/>
 				<key>trim</key>
@@ -301,11 +324,36 @@
 			<key>description</key>
 			<string></string>
 			<key>label</key>
-			<string>Cookies</string>
+			<string>Get Livers Keyword</string>
 			<key>type</key>
 			<string>textfield</string>
 			<key>variable</key>
-			<string>BI_BILIBILI_COOKIES</string>
+			<string>BI_GET_LIVE_KEYWORD</string>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>defaultvalue</key>
+				<integer>9</integer>
+				<key>markercount</key>
+				<integer>10</integer>
+				<key>maxvalue</key>
+				<integer>50</integer>
+				<key>minvalue</key>
+				<integer>5</integer>
+				<key>onlystoponmarkers</key>
+				<false/>
+				<key>showmarkers</key>
+				<true/>
+			</dict>
+			<key>description</key>
+			<string></string>
+			<key>label</key>
+			<string>Live Page Items</string>
+			<key>type</key>
+			<string>slider</string>
+			<key>variable</key>
+			<string>BI_LIVE_PER_PAGE</string>
 		</dict>
 	</array>
 	<key>version</key>

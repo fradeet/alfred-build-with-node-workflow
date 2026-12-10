@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { atomicWrite, hash } from '../src/cache.ts';
+import { atomicWrite, followingSnapshotPath } from '../src/cache.ts';
 import { room } from './fixtures.ts';
 
 const execute = promisify(execFile);
@@ -52,7 +52,7 @@ test('standalone CLI with an isolated pueue daemon, then missing pueue and unava
   const cookie = 'test-cookie-not-for-pueue';
   const env = { ...process.env, PUEUE_CONFIG_PATH: config, BI_BILIBILI_COOKIES: cookie };
   const rooms = [room(1), room(2)].map(value => ({ ...value, face: `http://127.0.0.1:${address.port}/${value.uid}.png` }));
-  const snapshot = () => atomicWrite(join(cacheDir, 'following', hash(cookie), 'snapshot.json'), JSON.stringify({ createdAt: Date.now(), rooms }));
+  const snapshot = () => atomicWrite(followingSnapshotPath(cacheDir, cookie), JSON.stringify({ createdAt: Date.now(), rooms }));
   await snapshot();
   const invoke = async (environment: NodeJS.ProcessEnv = env) => {
     const result = await execute(executable, ['following', 'live', '--output-format', 'alfred', '--cache-dir', cacheDir], {

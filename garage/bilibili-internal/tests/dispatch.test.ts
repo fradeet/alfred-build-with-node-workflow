@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { atomicWrite, hash } from '../src/cache.ts';
+import { atomicWrite, followingSnapshotPath, hash } from '../src/cache.ts';
 import { dispatchAvatars, downloadAvatarBatch, planAvatarDisplay } from '../src/avatar-dispatch.ts';
 import { avatarId, inspectAvatars } from '../src/avatars.ts';
 import { room } from './fixtures.ts';
@@ -113,7 +113,7 @@ if (process.argv[2] === 'add') {
 `);
   await chmod(pueue, 0o755);
   const cookie = 'private-test-cookie';
-  await atomicWrite(join(cacheDir, 'following', hash(cookie), 'snapshot.json'), JSON.stringify({ createdAt: Date.now(), rooms: [room(1)] }));
+  await atomicWrite(followingSnapshotPath(cacheDir, cookie), JSON.stringify({ createdAt: Date.now(), rooms: [room(1)] }));
   const { stdout, stderr } = await promisify(execFile)(fileURLToPath(new URL('../workflow/cli', import.meta.url)), [
     'following', 'live', '--output-format', 'alfred', '--cache-dir', cacheDir,
   ], { env: { PATH: `${bin}:/usr/bin:/bin`, BI_BILIBILI_COOKIES: cookie }, timeout: 5000 });

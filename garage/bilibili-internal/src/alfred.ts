@@ -8,7 +8,6 @@ export function liveFollowingFeedback(rooms: LiveRoom[], avatars: AvatarResult, 
   const startedAt = Number.isSafeInteger(value) && value > 0 && value <= now ? value : now;
   const rerun = avatars.pending && now - startedAt < 30_000;
   return {
-    skipknowledge: true,
     cache: { seconds: !avatars.pending && rooms.every(room => avatars.icons.has(avatarId(room))) ? 60 : 0 },
     variables: { BI_AVATAR_POLL_STARTED_AT: avatars.pending ? String(startedAt) : '' },
     ...(rerun ? { rerun: 0.5 } : {}),
@@ -21,6 +20,6 @@ export function liveFollowingFeedback(rooms: LiveRoom[], avatars: AvatarResult, 
         match: [room.uname, room.title, room.area_name_v2].filter(Boolean).join(' '),
         ...(icon ? { icon: { path: icon } } : {}),
       };
-    }) : [{ title: 'No followed streamers are live', valid: false }],
+    }) : [{ title: 'No live followed streamers on this page', valid: false }],
   };
 }

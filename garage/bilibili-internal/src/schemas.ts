@@ -49,11 +49,11 @@ export const responseEnvelopeSchema = z.object({
 export const followingPageSchema = z.object({
   title: z.string().meta({ description: '页面标题，例如“哔哩哔哩直播 - 我的关注”。' }),
   pageSize: z.int().positive().meta({ description: '服务端返回的每页条目数。' }),
-  totalPage: z.int().min(0).max(1000).meta({ description: '服务端报告的总页数；1000 为客户端防止异常翻页的上限，并非接口限制。' }),
+  totalPage: z.int().nonnegative().meta({ description: '服务端报告的总页数；客户端只请求指定页，不自动遍历。' }),
   list: z.array(followingRoomSchema).meta({ description: '当前页房间列表，不假定按直播状态排序。' }),
   count: z.int().nonnegative().meta({ description: '接口报告的列表总条目数；与 never_lived_count 的包含关系尚未确认。' }),
   never_lived_count: z.int().nonnegative().meta({ description: '接口报告的从未开播数量。' }),
-  live_count: z.int().nonnegative().meta({ description: '接口报告的正在直播数量；翻页期间可能变化，不用于提前结束请求。' }),
+  live_count: z.int().nonnegative().meta({ description: '接口报告的正在直播总数，不等于当前页列表长度。' }),
   never_lived_faces: z.array(z.unknown()).meta({ description: '从未开播对象的头像相关集合；仅有空数组样本，元素结构待非空样本确认。' }),
 }).meta({
   title: 'FollowingPage',
@@ -92,3 +92,9 @@ export type FollowingSuccessResponse = z.infer<typeof followingSuccessResponseSc
 export type FollowingErrorResponse = z.infer<typeof followingErrorResponseSchema>;
 /** 成功或错误响应的联合类型。 */
 export type FollowingResponse = z.infer<typeof responseSchema>;
+
+export const followingPaginationSchema = z.object({
+  page: z.int().positive().meta({ description: '请求页码，从 1 开始。' }),
+  pageSize: z.int().positive().meta({ description: '请求的每页条目数，对应接口的 page_size。' }),
+}).meta({ title: 'FollowingPagination', description: '单页关注列表的请求参数。' });
+export type FollowingPagination = z.infer<typeof followingPaginationSchema>;

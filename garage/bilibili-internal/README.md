@@ -17,23 +17,26 @@ pnpm --filter bilibili-internal test:pueue
 ```sh
 ./workflow/cli following live --output-format json
 ./workflow/cli following live --output-format alfred
+./workflow/cli following live --page 2 --page-size 20 --output-format alfred
 # 独立运行可显式指定缓存位置
 ./workflow/cli following live --output-format alfred --cache-dir /tmp/bilibili-cache
 ```
 
 CLI 从环境变量读取 Cookie，不通过命令行传递或打印凭据。Alfred 内由现有 Update Auth Cookies 流程更新配置；独立调用时需将同名变量传入进程。认证失败时手动重新采集，不自动登录。
 
-现有 `info.plist` 的节点及配置保持原样。本次提供 CLI，尚未添加直播列表节点。Script Filter 可使用 `/bin/bash`、argv 模式调用：
+现有直播列表 Script Filter 使用 `/bin/bash`、argv 模式调用：
 
 ```sh
-exec ./cli following live --output-format alfred
+exec ./cli following live --page "${BI_LIVE_PAGE:-1}" --page-size "${BI_LIVE_PER_PAGE:-9}" --output-format alfred
 ```
 
 输出项的 `arg` 为直播间 URL，连接到 Open URL 即可打开。`match` 包含主播名、标题和分区，可供 Alfred 本地过滤。失败输出不可操作的反馈并以非零状态退出。
 
-保持 HAR 的 `page_size=9`，根据第一页 `totalPage` 顺序遍历全部页面，按房间 ID 去重，并保留 `live_status === 1`；不假定列表按直播状态排序，不根据 `live_count` 提前结束。每页请求超时 15 秒，不自动重试。翻页期间状态可能变化，接口不提供一致性快照。
+默认只请求第 1 页、每页 9 条，不再自动翻页。`--page` 和 `--page-size` 接受正安全整数，分别传入接口的 `page` 和 `page_size`。Alfred Workflow Configuration 的 `Live Page`（`BI_LIVE_PAGE`，默认 1）和已有 `Live Page Items`（`BI_LIVE_PER_PAGE`，默认 9）分别控制这两个参数。每次实际获取只发出一次 API 请求；超时 15 秒，不自动重试。
 
-Alfred 输出模式缓存直播列表 60 秒，避免 `rerun` 重复请求全部分页；JSON 输出模式继续实时请求，不触发头像下载。快照按 Cookie 的 SHA-256 哈希隔离，缓存文件不保存 Cookie；文件权限为 `0600`。缓存损坏或过期时重新获取，API 错误不缓存。
+结果按房间 ID 去重，并仅保留当前页中 `live_status === 1` 的房间，所以显示数量可能少于请求的分页大小。页内没有开播对象时显示当前页为空，不代表整个关注列表无人开播。JSON 输出仍为该页筛选后的房间数组，输出格式保持不变。
+
+Alfred 输出模式缓存当前页直播列表 60 秒，避免 `rerun` 重复请求；JSON 输出模式继续实时请求指定页，不触发头像下载。快照按 Cookie 的 SHA-256 哈希、页码和分页大小隔离，缓存文件不保存 Cookie；文件权限为 `0600`。缓存损坏或过期时重新获取，API 错误不缓存。旧的全量列表 `snapshot.json` 不再读取，避免混入单页结果。
 
 头像优先复用本地文件。pueue 为可选依赖：前台发现尚未提交的头像时，只进行一次只读可用性检查并写入批次文件，输出 Alfred JSON 后启动独立的 `avatar dispatch` 进程，再结束前台 CLI。后台进程不继承前台标准流，Alfred 无需等待其建组或提交批次。轮询中已有任务未过期或批次正在提交时，只读取本地缓存和状态，不再调用 pueue。
 
@@ -47,7 +50,7 @@ Alfred 输出模式缓存直播列表 60 秒，避免 `rerun` 重复请求全部
 
 ```text
 <cache>/
-├── following/<Cookie哈希>/snapshot.json
+├── following/<Cookie哈希>/page-<页码>-size-<分页大小>.json
 └── avatars/
     ├── images/<uid>-<头像URL哈希>.image
     ├── jobs/<uid>-<头像URL哈希>.json
@@ -60,4 +63,4 @@ Alfred 输出模式缓存直播列表 60 秒，避免 `rerun` 重复请求全部
 
 验证覆盖缓存复用和失效、账户隔离、批次内并发上限、跨进程去重、部分图标加载、失败冷却和刷新时限。另用受控队列阻止提交完成，确认前台 CLI 仍能返回 JSON 并关闭 stdout，再允许后台提交继续。可选的真实 pueue 集成测试从独立打包 CLI 启动，确认多个头像仅产生 1 个批量任务，并验证带空格和引号的路径、渐进加载、缺少 pueue 及守护进程不可达时的同步回退；实际 Alfred 界面交互仍需手动验证。
 
-真实服务验证：使用已有完整 Cookie 获取 28 个直播间，并在默认 pueue 守护进程不可达时同步下载全部 28 个头像，返回结果无 `rerun`。后台渐进加载已通过隔离的真实 pueue 队列验证。
+此前已使用完整 Cookie 验证真实接口认证和头像下载。后台渐进加载已通过隔离的真实 pueue 队列验证；单页请求测试确认即使响应报告多页，也不会继续请求其他页。
