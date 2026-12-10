@@ -2,7 +2,7 @@ import { sql } from 'kysely';
 import { dateRange, type DateRange } from './dates.ts';
 import { createDatabase } from './database.ts';
 import { subtractDecimals, sumDecimals } from './money.ts';
-import { channelKey, upstreams, type ChannelMapping, type Upstream } from './mappings.ts';
+import { channelId, channelKey, normalizeMappings, upstreams, type ChannelMapping, type Upstream } from './mappings.ts';
 
 // CSV sources, not three additive spending channels: JT is revenue.
 export const channels = ['jt', 'myu', 'me'] as const;
@@ -17,6 +17,7 @@ export interface ChannelSummary {
   credits: string | null;
 }
 export interface DiscoveredChannel {
+  channelId: string | null;
   name: string | null;
   upstream: Upstream | null;
   records: string;
@@ -47,6 +48,7 @@ export interface BillingReport {
 
 export async function queryBilling(databaseUrl: string, range: DateRange, mappings: readonly ChannelMapping[] = []): Promise<BillingReport> {
   dateRange(range.start, range.end);
+  mappings = normalizeMappings(mappings);
   const db = createDatabase(databaseUrl);
   const start = sql<Date>`${range.start}::date`;
   const end = sql<Date>`(${range.end}::date + interval '1 day')`;
@@ -105,13 +107,28 @@ export async function queryBilling(databaseUrl: string, range: DateRange, mappin
         credits: channel === 'me' ? sumDecimals(sourceRows.map(row => row.credits!)) : null,
       };
     });
-    const jtChannels: DiscoveredChannel[] = discovered.map(row => ({
-      name: row.channel, records: row.records, lastSeen: row.last_seen,
-      upstream: mapping.get(channelKey(row.channel)) ?? null,
-    }));
+    const discoveredById = new Map<string, DiscoveredChannel>();
+    for (const row of discovered) {
+      const key = channelKey(row.channel);
+      const existing = discoveredById.get(key);
+      if (existing) {
+        existing.records = count([existing.records, row.records]);
+        // Use the latest observed name for display; identity survives renames.
+        if (row.last_seen && (!existing.lastSeen || row.last_seen > existing.lastSeen)) {
+          existing.name = row.channel;
+          existing.lastSeen = row.last_seen;
+        }
+      } else {
+        discoveredById.set(key, {
+          channelId: channelId(row.channel), name: row.channel, records: row.records, lastSeen: row.last_seen,
+          upstream: mapping.get(key) ?? null,
+        });
+      }
+    }
+    const jtChannels = [...discoveredById.values()];
     for (const row of mappings) {
-      if (!jtChannels.some(item => item.name === row.channel)) {
-        jtChannels.push({ name: row.channel, records: '0', lastSeen: null, upstream: row.upstream });
+      if (!discoveredById.has(channelKey(row.channel))) {
+        jtChannels.push({ channelId: channelId(row.channel), name: row.channel, records: '0', lastSeen: null, upstream: row.upstream });
       }
     }
     const upstreamSummaries = upstreams.map(upstream => {
@@ -131,7 +148,7 @@ export async function queryBilling(databaseUrl: string, range: DateRange, mappin
       range, currency: 'CNY', timezone: 'Asia/Shanghai', channels: rawChannels,
       upstreams: upstreamSummaries, jtChannels,
       unmapped: {
-        records: count(unmatched.map(row => row.records)), channelCount: unmatched.length,
+        records: count(unmatched.map(row => row.records)), channelCount: new Set(unmatched.map(row => channelKey(row.channel))).size,
         revenueCny: subtractDecimals(sumDecimals(unmatched.map(row => row.consumed)), sumDecimals(unmatched.map(row => row.refunded))),
       },
       revenueCny, costCny,

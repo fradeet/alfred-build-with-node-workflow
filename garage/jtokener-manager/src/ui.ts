@@ -107,7 +107,7 @@ const mappingControls = {
           } as const)),
       ],
     },
-    label('All imported dates · Exact channel names · Multiple JT channels can share one upstream.', {
+    label('All imported dates · Matched by channel ID (#number) · Names without IDs use exact matching.', {
       id: 'mappingStatus', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap',
     }),
     { ...panelButton('Done'), constraints: leftAligned },

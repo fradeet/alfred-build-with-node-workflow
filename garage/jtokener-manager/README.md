@@ -45,13 +45,15 @@ pnpm --filter jtokener-manager test:integration
 2. 点击 **Assign to MYU** 或 **Assign to ME** 保存归属；多个 JT 渠道可以指定到同一上游。
 3. 点击 **Unmap** 撤销所选渠道的归属。保存后刷新当前日期区间。
 
-按渠道完整名称精确匹配，大小写和空白保留，不猜测名称相似度。缺失名称与空名称分别显示，可独立映射。列表来自全部已导入日期的消费／退款记录，已保存但暂时没有账单的名称也保留；新出现的名称默认为未映射。
+按渠道开头的 `#数字` 提取 ID（数字后需为空白或字符串结尾），例如 `#9 To 文本模型` 的 ID 为字符串 `"9"`。同一 ID 的不同名称使用同一上游映射，列表合并记录数并显示最近出现的名称；不同 ID 即使名称相同也独立映射。前导零会归一化。无法提取 ID 的历史渠道仍按完整字符串精确匹配，缺失名称与空名称分别处理。列表来自全部已导入日期的消费／退款记录，已保存但暂时没有账单的渠道也保留。
+
+数据库 `jt_billing.channel` 和 CSV 导入保留原始文本；查询时提取 ID，无需改表或重新导入。JSON 报告的 `jtChannels` 增加 `channelId: string | null`。本地映射沿用 version 1 格式，`channel` 保存规范化标识（例如 `"#9"`），不再包含该 ID 后的名称。旧的完整名称映射读取时自动按 ID 合并，下次保存时写入规范化标识；同一 ID 的旧映射若指向不同上游，会报错并要求先修正映射文件，不会自动覆盖。
 
 映射作为独立业务数据保存，不改写账单。默认文件位于 `alfred_workflow_data/channel-mappings-<database hash>.json`，数据库服务器、端口或库名不同时隔离；用户名和密码变化不影响原有映射。指定自定义文件后，所有使用该路径的数据库共享映射，切换数据库时应选择对应文件。
 
 保存采用排他锁与临时文件原子替换，文件权限为 0600；损坏、版本不支持或重复名称的映射文件会报错，不会自动清空后覆盖。进程异常退出遗留 `.lock` 目录时，确认没有其他保存操作后可删除该目录并重试。
 
-映射修改对全部历史日期生效；渠道改名后需重新指定。如果同一名称在不同时间被复用于不同上游，当前版本无法按时间区分，应先统一渠道命名。
+映射修改对全部历史日期生效；带 ID 的渠道改名无需重新指定。若同一 ID 在不同时间被复用于不同上游，当前版本无法按时间区分。没有 ID 的渠道改名仍需重新指定。
 
 ## 统计口径
 
@@ -96,11 +98,11 @@ garage/jtokener-manager/garage/jtokener-manager.alfredui/scripts/cli.mjs \
   --mapping-file /absolute/path/channel-mappings.json \
   billing summary --start 2026-12-09 --end 2026-12-09 --output-format json
 
-# 渠道参数为 JSON 字符串，保留空白、引号等原始字符
+# 渠道参数为 JSON 字符串，可传 #ID 或完整原始渠道文本
 garage/jtokener-manager/garage/jtokener-manager.alfredui/scripts/cli.mjs \
   --env-file garage/jtokener-manager/.env \
   --mapping-file /absolute/path/channel-mappings.json \
-  billing mapping set --jt-channel '"MYU channel A"' --upstream myu
+  billing mapping set --jt-channel '"#9"' --upstream myu
 
 garage/jtokener-manager/garage/jtokener-manager.alfredui/scripts/cli.mjs \
   --env-file garage/jtokener-manager/.env \
@@ -115,4 +117,4 @@ garage/jtokener-manager/garage/jtokener-manager.alfredui/scripts/cli.mjs \
 
 ## 验证记录
 
-收入／成本／映射改造：构建、类型检查、17 项基础测试及 11 项 PostgreSQL 业务集成场景通过。覆盖多名称归到一个上游且成本只计一次、重分配／撤销、未映射净收入为零、原始精度及退款、全日期渠道发现、映射跨进程持久化与损坏保护、实际 UI 按钮参数、保存成功但刷新失败、只读账户和脱离仓库的打包产物运行。集成验证使用合成数据；未修改真实账单或代填真实映射。Alfred 窗口的实际布局和鼠标／键盘操作仍需手动验证。
+收入／成本／映射改造：构建、类型检查、20 项基础测试及 12 项 PostgreSQL 业务集成场景通过。覆盖按渠道 ID 关联、改名合并与不同 ID 隔离、旧名称映射兼容及冲突保护、多渠道归到一个上游且成本只计一次、重分配／撤销、未映射净收入为零、原始精度及退款、全日期渠道发现、映射跨进程持久化与损坏保护、实际 UI 按钮参数、保存成功但刷新失败、只读账户和脱离仓库的打包产物运行。集成验证使用合成数据；未修改真实账单或代填真实映射。Alfred 窗口的实际布局和鼠标／键盘操作仍需手动验证。

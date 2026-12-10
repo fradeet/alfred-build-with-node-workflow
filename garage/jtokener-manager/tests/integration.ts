@@ -347,6 +347,36 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.match(failed.update.ids.importStatus.text, /CSV import failed/);
       for (const id of controlIds) assert.equal(failed.update.ids[id].enabled, true);
     });
+    await t.test('CSV channel IDs join across renames, retain original text and stay distinct from other IDs', async () => {
+      const file = join(directory, 'channel-ids.csv');
+      await writeFile(file, csvText('jt', [
+        csvRecord('jt', { '时间': '2026-12-20 10:00:00', '渠道': '#9 To 文本模型', '费用': '1', '请求 ID': 'id-old' }),
+        csvRecord('jt', { '时间': '2026-12-20 11:00:00', '渠道': '#9 Renamed', '类型': '退款', '费用': '0.25', '请求 ID': 'id-new' }),
+        csvRecord('jt', { '时间': '2026-12-20 12:00:00', '渠道': '#10 Renamed', '费用': '0.5', '请求 ID': 'id-other' }),
+      ]));
+      await importBillingCsv(url, 'jt', file);
+      const summaryArgs = ['billing', 'summary', '--start', '2026-12-20', '--end', '2026-12-20'];
+      const before = await run(summaryArgs);
+      assert.equal(before.unmapped.channelCount, 2);
+      assert.equal(before.unmapped.records, '3');
+      assert.deepEqual(before.jtChannels.find((row: any) => row.channelId === '9'), {
+        channelId: '9', name: '#9 Renamed', records: '2', lastSeen: '2026-12-20 11:00:00', upstream: null,
+      });
+      // The bundled CLI accepts an old name and saves only the stable ID.
+      await run(['billing', 'mapping', 'set', '--jt-channel', JSON.stringify('#9 To 文本模型'), '--upstream', 'myu']);
+      const mapped = await run(summaryArgs);
+      assert.equal(mapped.upstreams[0].revenueCny, '0.750000');
+      assert.equal(mapped.upstreams[0].revenueRecords, '2');
+      assert.equal(mapped.unmapped.channelCount, 1);
+      assert.equal(mapped.unmapped.revenueCny, '0.500000');
+      const uiResult = await run([...summaryArgs, '--output-format', 'ui']);
+      const items = uiResult.update.ids.mappingChannel.items.filter((item: any) => item.value === channelKey('#9'));
+      assert.equal(items.length, 1);
+      assert.match(items[0].text, /#9 Renamed → MYU · 2 records/);
+      const stored = await admin!.query("SELECT channel FROM jt_billing WHERE request_id='id-old'");
+      assert.equal(stored.rows[0].channel, '#9 To 文本模型');
+      assert.ok(JSON.parse(await readFile(env.JTM_MAPPING_FILE, 'utf8')).mappings.some((row: any) => row.channel === '#9'));
+    });
     await t.test('empty UI results are explicit and database failures clear stale amounts without exposing connection details', async () => {
       const empty = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);
       assert.equal(empty.update.ids.totalAmount.text, '¥0.00');

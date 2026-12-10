@@ -3,8 +3,35 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { channelKey, loadMappings, mappingPath, parseChannelKey, saveMapping } from '../src/mappings.ts';
+import { channelId, channelKey, loadMappings, mappingPath, parseChannelKey, saveMapping } from '../src/mappings.ts';
 import { subtractDecimals, sumDecimals } from '../src/money.ts';
+
+test('channel IDs survive renames and legacy mappings migrate without silently resolving conflicts', async () => {
+  assert.equal(channelId('#9 To 文本模型'), '9');
+  assert.equal(channelId('#0009 Renamed'), '9');
+  assert.equal(channelId('#9007199254740993 Large'), '9007199254740993');
+  assert.equal(channelKey('#9 To 文本模型'), channelKey('#9 New name'));
+  for (const value of [null, '', '9 Name', 'Name #9', '#9abc', '#-9 Name']) assert.equal(channelId(value), null);
+  const directory = await mkdtemp(join(tmpdir(), 'jt-id-mapping-'));
+  const path = join(directory, 'mappings.json');
+  try {
+    await writeFile(path, JSON.stringify({ version: 1, mappings: [
+      { channel: '#9 Old name', upstream: 'myu' }, { channel: '#9 New name', upstream: 'myu' },
+    ] }));
+    assert.deepEqual(await loadMappings(path), [{ channel: '#9', upstream: 'myu' }]);
+    await saveMapping(path, '#9 Third name', 'me');
+    assert.deepEqual(JSON.parse(await readFile(path, 'utf8')).mappings, [{ channel: '#9', upstream: 'me' }]);
+    await saveMapping(path, '#9 Fourth name', 'unmapped');
+    assert.deepEqual(await loadMappings(path), []);
+    const conflicting = JSON.stringify({ version: 1, mappings: [
+      { channel: '#9 Old name', upstream: 'myu' }, { channel: '#9 New name', upstream: 'me' },
+    ] });
+    await writeFile(path, conflicting);
+    await assert.rejects(loadMappings(path), /Conflicting upstream mappings/);
+    await assert.rejects(saveMapping(path, '#10 Other', 'me'), /Conflicting upstream mappings/);
+    assert.equal(await readFile(path, 'utf8'), conflicting);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
 
 test('mapping storage preserves exact names, missing/empty names, reassignment and removal across reloads', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'jt-mapping-'));

@@ -67,9 +67,9 @@ billing.command('import').description('Import a channel CSV atomically, skipping
     console.log(JSON.stringify(importCompleted(result, report)));
   });
 
-billing.command('mapping').description('Assign JT channel names to upstream cost sources')
-  .command('set').description('Save or remove an exact channel-name mapping, then refresh the UI')
-  .requiredOption('--jt-channel <json>', 'JT channel name encoded as a JSON string, or null for a missing name')
+billing.command('mapping').description('Assign JT channel IDs to upstream cost sources')
+  .command('set').description('Save or remove a channel-ID mapping, then refresh the UI')
+  .requiredOption('--jt-channel <json>', 'JSON string containing #ID or the original channel text; null for a missing channel')
   .addOption(new Option('--upstream <source>', 'Upstream assignment').choices([...upstreams, 'unmapped']).makeOptionMandatory())
   .option('--start <date>', 'First refresh date (UI only)')
   .option('--end <date>', 'Last refresh date (UI only)')
