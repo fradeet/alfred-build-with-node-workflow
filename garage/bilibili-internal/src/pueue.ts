@@ -11,7 +11,7 @@ export interface AvatarQueue {
 }
 
 /** 不把 Cookie 或其他宿主凭据交给 pueue 保存为任务环境。 */
-function queueEnvironment(): NodeJS.ProcessEnv {
+export function queueEnvironment(): NodeJS.ProcessEnv {
   return Object.fromEntries([
     'PATH', 'HOME', 'USER', 'TMPDIR', 'LANG', 'LC_ALL', 'XDG_CONFIG_HOME',
     'PUEUE_CONFIG_PATH',
@@ -22,17 +22,23 @@ export function pueueQueue(cliPath: string): AvatarQueue {
   const run = (args: string[]) => execute('pueue', args, {
     env: queueEnvironment(), timeout: 2000, maxBuffer: 64 * 1024,
   });
+  let prepared: Promise<void> | undefined;
   return {
     async available() {
       try {
-        // Only create our own group; preserve existing group concurrency and pause state.
-        await run(['group', 'add', '--parallel', '3', group]).catch(() => {});
-        await run(['status', '--group', group, 'columns=id', 'last', '1']);
+        // Read-only foreground probe; group creation belongs to the dispatcher.
+        await run(['status', 'columns=id', 'last', '1']);
         return true;
       } catch { return false; }
     },
     async add(id, cacheDir) {
       try {
+        prepared ??= (async () => {
+          // Preserve existing group concurrency and pause state.
+          await run(['group', 'add', '--parallel', '3', group]).catch(() => {});
+          await run(['status', '--group', group, 'columns=id', 'last', '1']);
+        })();
+        await prepared;
         await run([
           'add', '--escape', '--group', group, '--label', `avatar:${id}`,
           '--print-task-id', '--working-directory', dirname(cliPath), '--',

@@ -15,14 +15,14 @@ export const avatarIdPattern = /^[1-9]\d*-[a-f0-9]{64}$/;
 const jobSchema = z.object({
   uid: z.int().positive().meta({ description: '主播 ID，与头像地址共同组成任务标识。' }),
   url: z.url().refine(value => {
-    const url = new URL(value);
-    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password;
+    const url = URL.parse(value);
+    return !!url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password;
   }).meta({ description: '公开头像地址，不含认证信息。' }),
   state: z.enum(['queued', 'downloading', 'complete', 'failed']).meta({ description: '头像任务当前状态。' }),
   updatedAt: z.int().nonnegative().meta({ description: '最近一次状态写入时间，毫秒时间戳。' }),
 }).meta({ title: 'AvatarJob', description: '跨进程共享的头像下载状态，不保存 Cookie。' });
 type AvatarJob = z.infer<typeof jobSchema>;
-type AvatarRoom = Pick<LiveRoom, 'uid' | 'face'>;
+export type AvatarRoom = Pick<LiveRoom, 'uid' | 'face'>;
 
 export const avatarId = (room: AvatarRoom) => `${room.uid}-${hash(room.face)}`;
 const jobPath = (cacheDir: string, id: string) => join(cacheDir, 'avatars', 'jobs', `${id}.json`);
@@ -118,6 +118,25 @@ async function concurrent<T>(items: T[], action: (item: T) => Promise<void>) {
 export interface AvatarResult {
   icons: Map<string, string>;
   pending: boolean;
+}
+
+/** 仅检查本地缓存及任务记录；轮询时不启动 pueue，也不重发未过期任务。 */
+export async function inspectAvatars(rooms: AvatarRoom[], cacheDir: string): Promise<AvatarResult & { unscheduled: AvatarRoom[] }> {
+  const icons = new Map<string, string>();
+  const unscheduled: AvatarRoom[] = [];
+  let pending = false;
+  for (const room of new Map(rooms.map(room => [avatarId(room), room])).values()) {
+    const id = avatarId(room);
+    const icon = await cachedIcon(cacheDir, id);
+    if (icon) { icons.set(id, icon); continue; }
+    if (!jobSchema.safeParse({ uid: room.uid, url: room.face, state: 'queued', updatedAt: Date.now() }).success) continue;
+    const job = await readCache(jobPath(cacheDir, id), jobSchema);
+    const age = job ? Date.now() - job.updatedAt : Infinity;
+    if (job?.state === 'failed' && age >= 0 && age < failureCooldownMs) continue;
+    pending = true;
+    if (!job || !['queued', 'downloading'].includes(job.state) || age < 0 || age >= jobLeaseMs) unscheduled.push(room);
+  }
+  return { icons, pending, unscheduled };
 }
 
 /** 有队列时只入队；没有可用队列时等待有界并发下载，再返回图标路径。 */

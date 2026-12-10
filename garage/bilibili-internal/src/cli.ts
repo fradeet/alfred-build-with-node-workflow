@@ -4,9 +4,9 @@ import type { ScriptFilter } from 'alfred-types';
 import { listLiveFollowing } from './following.ts';
 import metadata from '../package.json' with { type: 'json' };
 import { cachedLiveFollowing } from './cache.ts';
-import { avatarIdPattern, downloadAvatar, prepareAvatars } from './avatars.ts';
+import { avatarIdPattern, downloadAvatar } from './avatars.ts';
 import { liveFollowingFeedback } from './alfred.ts';
-import { pueueQueue } from './pueue.ts';
+import { batchIdPattern, dispatchAvatars, planAvatarDisplay } from './avatar-dispatch.ts';
 import { runtimeConfig } from './config.ts';
 
 const cli = new Command().name(metadata.name).version(metadata.version)
@@ -23,13 +23,16 @@ cli.command('following').description('Followed Bilibili streamers')
       return;
     }
     const rooms = await cachedLiveFollowing(config.cookie, config.cacheDir);
-    const avatars = await prepareAvatars(rooms, config.cacheDir, pueueQueue(config.cliPath));
-    const output = liveFollowingFeedback(rooms, avatars, config.pollStartedAt);
-    console.log(JSON.stringify(output));
+    const plan = await planAvatarDisplay(rooms, config.cacheDir, config.cliPath);
+    const output = liveFollowingFeedback(rooms, plan.avatars, config.pollStartedAt);
+    await new Promise<void>((resolve, reject) => {
+      process.stdout.write(`${JSON.stringify(output)}\n`, error => error ? reject(error) : resolve());
+    });
+    await plan.afterOutput?.();
   });
 
-cli.command('avatar').description('Avatar cache tasks')
-  .command('download').description('Download one queued public avatar')
+const avatar = cli.command('avatar').description('Avatar cache tasks');
+avatar.command('download').description('Download one queued public avatar')
   .addArgument(new Argument('<id>', 'Avatar job ID').argParser(value => {
     if (!avatarIdPattern.test(value)) throw new InvalidArgumentError('Invalid avatar job ID.');
     return value;
@@ -41,6 +44,17 @@ cli.command('avatar').description('Avatar cache tasks')
       console.error('Avatar download failed.');
       process.exitCode = 1;
     }
+  });
+
+avatar.command('dispatch').description('Submit a prepared avatar batch in the background')
+  .addArgument(new Argument('<id>', 'Avatar batch ID').argParser(value => {
+    if (!batchIdPattern.test(value)) throw new InvalidArgumentError('Invalid avatar batch ID.');
+    return value;
+  }))
+  .requiredOption('--cache-dir <directory>', 'Cache directory containing the prepared batch')
+  .action(async (id: string, options: { cacheDir: string }) => {
+    const config = runtimeConfig(options);
+    await dispatchAvatars(id, config.cacheDir, config.cliPath);
   });
 
 try {

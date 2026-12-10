@@ -84,7 +84,7 @@ test('built CLI help, parsing and missing authentication contracts', () => {
   const invoke = (...args: string[]) => spawnSync(fileURLToPath(new URL('../workflow/cli', import.meta.url)), args, {
     encoding: 'utf8', env: { PATH: process.env.PATH, BI_BILIBILI_COOKIES: '' },
   });
-  for (const args of [['--help'], ['following', '--help'], ['following', 'live', '--help'], ['avatar', '--help'], ['avatar', 'download', '--help']]) {
+  for (const args of [['--help'], ['following', '--help'], ['following', 'live', '--help'], ['avatar', '--help'], ['avatar', 'download', '--help'], ['avatar', 'dispatch', '--help']]) {
     const result = invoke(...args);
     assert.equal(result.status, 0);
     assert.match(result.stdout, /Usage:/);
@@ -105,6 +105,8 @@ test('built CLI help, parsing and missing authentication contracts', () => {
     ['avatar', 'download', '../invalid', '--cache-dir', '/tmp'],
     ['avatar', 'download', `1-${'a'.repeat(64)}`],
     ['avatar', 'download', '--cache-dir', '/tmp'],
+    ['avatar', 'dispatch', '../invalid', '--cache-dir', '/tmp'],
+    ['avatar', 'dispatch', 'a'.repeat(64)],
   ]) {
     const result = invoke(...args);
     assert.notEqual(result.status, 0);
