@@ -1,6 +1,6 @@
 import { InputError } from './dates.ts';
 
-export const upstreams = ['myu', 'me', 'tyy', 'xh'] as const;
+export const upstreams = ['myu', 'me', 'tyy', 'xh', 'bana'] as const;
 export type Upstream = typeof upstreams[number];
 export interface ChannelMapping { channel: string | null; upstream: Upstream }
 
@@ -28,8 +28,8 @@ export function parseChannelMappings(value = ''): ChannelMapping[] {
     const line = raw.trim();
     if (!line) continue;
     const fail = (message: string): never => { throw new InputError(`Channel mappings line ${index + 1}: ${message}`); };
-    const match = /^(myu|me|tyy|xh)\s*=\s*(.*)$/i.exec(line);
-    if (!match) fail('Use one upstream per line: myu=9,12, me=3, tyy=15 or xh=20.');
+    const match = /^(myu|me|tyy|xh|bana)\s*=\s*(.*)$/i.exec(line);
+    if (!match) fail('Use one upstream per line: myu=9,12, me=3, tyy=15, xh=20 or bana=21.');
     const upstream = match![1]!.toLowerCase() as Upstream;
     if (seenUpstreams.has(upstream)) fail('Each upstream may appear on only one line.');
     seenUpstreams.add(upstream);

@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 import { channels, type Channel } from './billing.ts';
-import { readBillingCsv } from './csv.ts';
+import { readBillingFile } from './billing-files.ts';
 import { createDatabase } from './database.ts';
 import { billingPeriodSchema } from './csv-schemas.ts';
 import { InputError } from './dates.ts';
@@ -17,7 +17,7 @@ export interface ImportResult {
 export async function importBillingCsv(databaseUrl: string, channel: Channel, file: string, billingPeriod?: string): Promise<ImportResult> {
   // Validate the entire CSV before opening a writable connection. All batches
   // then share one transaction so a later error cannot leave a partial import.
-  const parsed = await readBillingCsv(channel, file);
+  const parsed = await readBillingFile(channel, file);
   let period: string | undefined;
   if (parsed.channel === 'tyy') {
     const result = billingPeriodSchema.safeParse(billingPeriod);
@@ -43,6 +43,12 @@ export async function importBillingCsv(databaseUrl: string, channel: Channel, fi
         replaced = Number(deleted.numDeletedRows);
         for (let offset = 0; offset < parsed.rows.length; offset += 250) {
           const result = await tx.insertInto('tyy_billing').values(parsed.rows.slice(offset, offset + 250)).executeTakeFirstOrThrow();
+          inserted += Number(result.numInsertedOrUpdatedRows);
+        }
+      } else if (parsed.channel === 'bana') {
+        for (let offset = 0; offset < parsed.rows.length; offset += 250) {
+          const result = await tx.insertInto('bana_billing').values(parsed.rows.slice(offset, offset + 250))
+            .onConflict(oc => oc.columns(['request_id', 'log_time', 'type', 'amount', 'reason']).doNothing()).executeTakeFirstOrThrow();
           inserted += Number(result.numInsertedOrUpdatedRows);
         }
       } else if (parsed.channel === 'xh') {

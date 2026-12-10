@@ -34,20 +34,20 @@ export const importActions = [
 const importControls = {
   type: 'view', layout: 'inline', spacing: 10, constraints: leftAligned,
   components: [
-    label('CSV 来源'),
+    label('File source'),
     {
       type: 'picker', id: 'importChannel', selected: 'jt',
-      items: [{ text: 'JT 收入', value: 'jt' }, { text: 'MYU 成本', value: 'myu' }, { text: 'ME 成本', value: 'me' }, { text: 'TYY 成本', value: 'tyy' }, { text: 'XH 成本', value: 'xh' }],
-      accessibility: { label: 'CSV 来源' },
+      items: [{ text: 'JT 收入', value: 'jt' }, { text: 'MYU 成本', value: 'myu' }, { text: 'ME 成本', value: 'me' }, { text: 'TYY 成本', value: 'tyy' }, { text: 'XH 成本', value: 'xh' }, { text: 'Bana cost', value: 'bana' }],
+      accessibility: { label: 'File source' },
       events: [{ triggers: 'changed', action: { type: 'json', src: csvSourceChanged() } }],
     },
     {
-      type: 'button', id: 'importButton', text: '选择 CSV…',
+      type: 'button', id: 'importButton', text: 'Select file…',
       events: [{ triggers: 'actioned', action: {
         type: 'json', src: { opendialog: {
           canchoosefiles: true, canchoosefolders: false, multiselect: false,
-          filetypes: ['public.comma-separated-values-text'],
-          message: '选择账单 CSV，读取可用账期后再导入。',
+          filetypes: ['public.comma-separated-values-text', 'org.openxmlformats.spreadsheetml.sheet'],
+          message: 'Select a billing CSV, or a Bana .xlsx balance-log export.',
           prompt: '选择', setvariable: 'import_file', action: [
             { type: 'json', src: csvInspectStarted() },
             { type: 'script', src: 'scripts/ui.mjs', async: true,
@@ -95,7 +95,7 @@ const mappingControls = {
   components: [
     { type: 'view', layout: 'inline', direction: 'vertical', spacing: 8, constraints: { region: 'top' }, components: [
       label('JT 渠道映射', { font: { size: 16, weight: 'semibold' } }),
-      label('在工作流配置的「渠道映射」中修改后，重新打开窗口。每行一个上游：myu=9,12 · me=3 · tyy=15 · xh=20。', {
+      label('在工作流配置的「渠道映射」中修改后，重新打开窗口。每行一个上游：myu=9,12 · me=3 · tyy=15 · xh=20 · bana=21。', {
         id: 'mappingStatus', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap',
       }),
     ] },
@@ -198,7 +198,7 @@ export const ui = {
               { type: 'view', layout: 'inline', spacing: 10, constraints: leftAligned, components: [
                 label('账期'),
                 { type: 'picker', id: 'importPeriod', selected: 'all',
-                  items: [{ text: '请先选择 CSV', value: 'all' }], accessibility: { label: '需要替换的 TYY 账期' } },
+                  items: [{ text: 'Select a file first', value: 'all' }], accessibility: { label: '需要替换的 TYY 账期' } },
                 { type: 'button', id: 'importConfirmButton', text: '导入',
                   events: [{ triggers: 'actioned', action: importActions }] },
               ] },
@@ -211,6 +211,7 @@ export const ui = {
               label('计算说明', { font: { size: 15, weight: 'semibold' } }),
               label('已映射毛利：—', { id: 'mappedProfit', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
               label('ME：1 积分 = ¥0.0099，退款状态不影响成本。', { id: 'meCredits', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
+              label('Bana: CNY balance changes; positive refunds reduce total cost.', { colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
               label('XH：⚡1 = ¥1，仅 usage 计入成本，unfreeze 不参与计算。', { colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
               label('毛利 = JT 净收入 − 已导入上游净成本。没有记录不代表导出数据完整。', { colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
               { ...panelButton('完成'), constraints: leftAligned },

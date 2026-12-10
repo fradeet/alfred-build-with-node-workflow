@@ -3,6 +3,7 @@ import type { Channel } from '../src/billing.ts';
 
 export function csvRecord(channel: Channel, overrides: Record<string, string> = {}): Record<string, string> {
   const defaults: Record<Channel, Record<string, string>> = {
+    bana: { '类型': '消费', '变动金额': '-0.03', '原因': 'API 调用: test-model', '请求日志 ID': 'bana-test', '时间': '2026-12-10T11:33:27+08:00' },
     xh: { '时间': '2026/12/10 09:34:51', '类型': 'usage', '模型': '', '金额': '-⚡4.3300', '说明': '实际扣费 (test-model)' },
     tyy: {
       '账期': '202612', '账单类型': '消费-使用', '官网价': '10.000000', '优惠金额': '-1.800000', '应付金额': '8.200000',

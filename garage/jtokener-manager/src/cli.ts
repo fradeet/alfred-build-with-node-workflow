@@ -5,11 +5,11 @@ import { channels, queryBilling, type BillingReport, type Channel } from './bill
 import { loadDatabaseUrl, loadChannelMappings } from './config.ts';
 import { dateRange, InputError, presetRange, presets, type Preset } from './dates.ts';
 import { csvPrepared, importCompleted, importFailed, reportFailed, reportSucceeded } from './feedback.ts';
-import { readBillingCsv } from './csv.ts';
+import { readBillingFile } from './billing-files.ts';
 import { importBillingCsv } from './import.ts';
 
 const cli = new Command().name('jtokener-manager')
-  .description('JT revenue, upstream costs, gross profit and CSV import.')
+  .description('JT revenue, upstream costs, gross profit and CSV / Bana Excel import.')
   .option('--env-file <path>', 'Read database settings from an explicit environment file')
   .option('--channel-mappings <expression>', 'Multiline upstream=channel IDs (overrides Workflow Configuration)')
   .exitOverride().configureOutput({ outputError: () => {} });
@@ -27,7 +27,7 @@ async function reportFor(url: string, options: SummaryOptions, range = dateRange
   return queryBilling(url, range, loadChannelMappings(options.envFile, options.channelMappings));
 }
 
-const billing = cli.command('billing').description('Billing reports and CSV imports');
+const billing = cli.command('billing').description('Billing reports and file imports');
 billing.command('summary').description('Summarize spending for an inclusive date range')
   .option('--start <date>', 'First date, YYYY-MM-DD')
   .option('--end <date>', 'Last included date, YYYY-MM-DD')
@@ -43,22 +43,22 @@ billing.command('summary').description('Summarize spending for an inclusive date
     console.log(JSON.stringify(options.outputFormat === 'ui' ? reportSucceeded(report) : report));
   });
 
-billing.command('inspect-csv').description('Validate a CSV and discover its TYY billing periods')
+billing.command('inspect-csv').description('Validate a billing CSV or Bana Excel and discover TYY billing periods')
   .addOption(new Option('--channel <channel>', 'CSV source channel').choices(channels).makeOptionMandatory())
-  .requiredOption('--file <path>', 'CSV file to inspect')
+  .requiredOption('--file <path>', 'CSV or Bana .xlsx file to inspect')
   .addOption(new Option('--output-format <format>', 'Response format').choices(['json', 'ui']).default('json'))
   .action(async (_options: unknown, command: Command) => {
     const options = command.optsWithGlobals<{ channel: Channel; file: string; outputFormat: 'json' | 'ui' }>();
-    const parsed = await readBillingCsv(options.channel, options.file);
+    const parsed = await readBillingFile(options.channel, options.file);
     const periods = parsed.channel === 'tyy' ? [...new Set(parsed.rows.map(row => row.billing_period))].sort().reverse() : [];
     console.log(JSON.stringify(options.outputFormat === 'ui'
       ? csvPrepared(options.channel, options.file, parsed.rows.length, periods)
       : { channel: options.channel, records: parsed.rows.length, billingPeriods: periods }));
   });
 
-billing.command('import').description('Import CSV; TYY replaces one billing period, other sources skip duplicates')
+billing.command('import').description('Import CSV or Bana Excel; TYY replaces one billing period, other sources skip duplicates')
   .addOption(new Option('--channel <channel>', 'CSV source channel').choices(channels).makeOptionMandatory())
-  .requiredOption('--file <path>', 'CSV file to import')
+  .requiredOption('--file <path>', 'CSV or Bana .xlsx file to import')
   .option('--billing-period <YYYYMM>', 'TYY billing period to replace (required for TYY)')
   .option('--start <date>', 'Refresh spending from this date after import (UI only)')
   .option('--end <date>', 'Last included refresh date (UI only)')

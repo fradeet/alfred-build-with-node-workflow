@@ -215,7 +215,7 @@
 			<string>每行一个上游，例如 myu=9,12
 me=3
 tyy=15,18
-xh=20。ID 可带 # 前缀，留空表示所有渠道均未映射。</string>
+xh=20&#10;bana=21。ID 可带 # 前缀，留空表示所有渠道均未映射。</string>
 			<key>label</key>
 			<string>渠道映射</string>
 			<key>type</key>

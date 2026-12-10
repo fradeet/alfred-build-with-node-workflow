@@ -17,13 +17,13 @@ export const controlIds = [
 function controls(enabled: boolean): Record<string, ComponentUpdate> {
   return {
     ...Object.fromEntries(controlIds.map(id => [id, { enabled }])),
-    importButton: { enabled, text: '选择 CSV…' },
+    importButton: { enabled, text: 'Select file…' },
     queryButton: { enabled, text: '查询' },
   };
 }
 
 function withReportRows(ids: Record<string, ComponentUpdate>): Record<string, ComponentUpdate> {
-  const src = ['myu', 'me', 'tyy', 'xh', 'unmapped'].map(channel => {
+  const src = ['myu', 'me', 'tyy', 'xh', 'bana', 'unmapped'].map(channel => {
     const row: Record<string, string> = { uid: channel, 'name.text': channel === 'unmapped' ? '未映射' : channel.toUpperCase() };
     const name = ids[`${channel}_name`];
     if (typeof name?.colour === 'string') row['name.colour'] = name.colour;
@@ -46,14 +46,14 @@ function clearedAmounts(enabled = false): Record<string, ComponentUpdate> {
     profitAmount: { text: '—', tooltip: '' },
     profitMultiplier: { text: '倍率 —', tooltip: '倍率 = 净收入 ÷ 净成本；净成本为零时不计算。' },
     totalAmountHint: { text: '所选日期范围内的 JT 净收入' },
-    costAmountHint: { text: '已导入 MYU + ME + TYY + XH 成本' },
+    costAmountHint: { text: '已导入 MYU + ME + TYY + XH + BANA 成本' },
     profitAmountHint: { text: '查询后计算毛利' },
     unmapped_name: { colour: 'secondaryLabelColor' },
     mappedProfit: { text: '已映射毛利：—' },
     mappingChannel: { enabled, data: { src: [] } },
     meCredits: { text: 'ME：1 积分 = ¥0.0099，退款状态不影响成本。' },
   };
-  for (const channel of ['myu', 'me', 'tyy', 'xh', 'unmapped']) {
+  for (const channel of ['myu', 'me', 'tyy', 'xh', 'bana', 'unmapped']) {
     for (const field of ['revenue', 'cost', 'profit', 'records', 'multiplier']) ids[`${channel}_${field}`] = { text: field === 'multiplier' ? '倍率 —' : '—', tooltip: '' };
   }
   return withReportRows(ids);
@@ -84,7 +84,7 @@ export function reportSucceeded(report: BillingReport) {
     profitMultiplier: { text: `倍率 ${report.profitCny === null || records === 0n ? '—' : formatMultiplier(report.revenueCny, report.costCny)}` },
     profitAmount: report.profitCny === null || records === 0n ? { text: '—', tooltip: records === 0n ? '此日期范围内没有账单记录。' : '请为此日期范围内的所有 JT 渠道配置映射，以计算整体毛利。' } : money(report.profitCny),
     totalAmountHint: { text: `${report.channels.find(row => row.channel === 'jt')!.records} 笔 JT 记录` },
-    costAmountHint: { text: '已导入 MYU + ME + TYY + XH 成本' },
+    costAmountHint: { text: '已导入 MYU + ME + TYY + XH + BANA 成本' },
     profitAmountHint: {
       text: records === 0n ? '所选范围内没有记录' : report.profitCny === null
         ? `已映射毛利：${formatCny(report.mappedProfitCny)} · 部分结果` : 'JT 收入 − 已导入成本',
@@ -138,7 +138,7 @@ export function reportFailed(message: string) {
 export function importStarted(): JSONActions {
   return { update: { ids: {
     ...controls(false), importButton: { enabled: false, text: '导入中…' },
-    importStatus: { text: '正在校验并导入所选 CSV…', colour: 'secondaryLabelColor' },
+    importStatus: { text: 'Validating and importing the selected billing file…', colour: 'secondaryLabelColor' },
   } } };
 }
 
@@ -172,14 +172,14 @@ export function csvPrepared(channel: Channel, file: string, records: number, per
 
 export function csvInspectStarted(): JSONActions {
   return { variables: { import_ready_file: '' }, update: { ids: {
-    ...controls(false), importStatus: { text: '正在读取 CSV 和账期…', colour: 'secondaryLabelColor' },
-    importPeriod: { items: [{ text: '请先选择 CSV', value: 'all' }], selected: 'all' },
+    ...controls(false), importStatus: { text: 'Reading billing file and periods…', colour: 'secondaryLabelColor' },
+    importPeriod: { items: [{ text: 'Select a file first', value: 'all' }], selected: 'all' },
   } } };
 }
 
 export function csvSourceChanged(): JSONActions {
   return { variables: { import_ready_file: '' }, update: { ids: {
-    importStatus: { text: '请先为此来源选择 CSV，再进行导入。', colour: 'secondaryLabelColor' },
-    importPeriod: { items: [{ text: '请先选择 CSV', value: 'all' }], selected: 'all' },
+    importStatus: { text: 'Select a billing file for this source before importing.', colour: 'secondaryLabelColor' },
+    importPeriod: { items: [{ text: 'Select a file first', value: 'all' }], selected: 'all' },
   } } };
 }

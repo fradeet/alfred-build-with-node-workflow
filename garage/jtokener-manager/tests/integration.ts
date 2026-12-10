@@ -42,6 +42,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
     admin = new Pool({ connectionString: url, max: 1 });
     await admin.query(await readFile(new URL('../migrations/001-tyy-billing.sql', import.meta.url), 'utf8'));
     await admin.query(await readFile(new URL('../migrations/002-xh-billing.sql', import.meta.url), 'utf8'));
+    await admin.query(await readFile(new URL('../migrations/003-bana-billing.sql', import.meta.url), 'utf8'));
     await admin.query(`
       CREATE TABLE public.jt_billing (
         id bigserial PRIMARY KEY, log_time timestamp, type text, username text, token_name text, group_name text,
@@ -129,12 +130,13 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         { channel: 'me', records: '4', refundRecords: '2', consumedCny: '1.242549', refundedCny: '0', netCny: '1.242549', credits: '125.51' },
         { channel: 'tyy', records: '0', refundRecords: '0', consumedCny: '0', refundedCny: '0', netCny: '0', credits: null },
         { channel: 'xh', records: '0', refundRecords: '0', consumedCny: '0', refundedCny: '0', netCny: '0', credits: null },
+        { channel: 'bana', records: '0', refundRecords: '0', consumedCny: '0', refundedCny: '0', netCny: '0', credits: null },
       ]);
     });
-    await t.test('empty range returns five zero rows and negative refund-only ranges survive', async () => {
+    await t.test('empty range returns six zero rows and negative refund-only ranges survive', async () => {
       const empty = await queryBilling(readerUrl, { start: '2027-01-01', end: '2027-01-01' });
       assert.equal(Number(empty.revenueCny), 0);
-      assert.equal(empty.channels.length, 5);
+      assert.equal(empty.channels.length, 6);
       for (const row of empty.channels) assert.equal(row.records, '0');
       const emptyUI = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);
       assert.equal(emptyUI.update.ids.profitAmount.text, '—');
@@ -318,11 +320,11 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         Object.values(value).forEach(walk);
       }
       walk(ui.window.root);
-      assert.deepEqual(components.get('importChannel').items.map((item: any) => item.value), ['jt', 'myu', 'me', 'tyy', 'xh']);
+      assert.deepEqual(components.get('importChannel').items.map((item: any) => item.value), ['jt', 'myu', 'me', 'tyy', 'xh', 'bana']);
       const dialog = importButton.events[0].action.src.opendialog;
       assert.equal(dialog.multiselect, false);
       assert.equal(dialog.setvariable, 'import_file');
-      assert.deepEqual(dialog.filetypes, ['public.comma-separated-values-text']);
+      assert.deepEqual(dialog.filetypes, ['public.comma-separated-values-text', 'org.openxmlformats.spreadsheetml.sheet']);
       const callback = dialog.action.find((action: any) => action.type === 'script');
       assert.equal(callback.src, 'scripts/ui.mjs');
       const file = join(directory, '账单 "with spaces".csv');
@@ -514,6 +516,70 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         const report = await queryBilling(readerUrl, { start:'2026-12-21', end:'2026-12-21' });
         assert.equal(report.channels.find(r=>r.channel==='xh')!.records,'0');
       } finally { await admin!.query('ALTER TABLE xh_billing_pending RENAME TO xh_billing'); }
+    });
+    await t.test('Bana Excel imports paired refunds, skips identical records and runs the real native dialog callback', async () => {
+      const file = join(directory, 'Bana balance.xlsx');
+      await cp(new URL('./fixtures/bana-balance.xlsx', import.meta.url), file);
+      const definition = JSON.parse(await readFile(join(packaged, 'ui.json'), 'utf8'));
+      const components = new Map<string, any>();
+      function walk(value: any): void {
+        if (!value || typeof value !== 'object') return;
+        if (value.id) components.set(value.id, value);
+        Object.values(value).forEach(walk);
+      }
+      walk(definition.window.root);
+      const dialog = components.get('importButton').events[0].action.src.opendialog;
+      assert.ok(dialog.filetypes.includes('org.openxmlformats.spreadsheetml.sheet'));
+      const values: Record<string, string> = {
+        '{value:importChannel.selected.value}': 'bana', '{var:import_file}': file,
+        '{value:startDate.text}': '2026-12-26', '{value:endDate.text}': '2026-12-26',
+      };
+      const previewAction = dialog.action.find((a: any)=>a.type==='script');
+      const preview = JSON.parse((await execute(uiCli,previewAction.args.map((arg: string)=>values[arg]??arg),{env,cwd:directory})).stdout);
+      values['{var:import_ready_file}'] = preview.variables.import_ready_file;
+      values['{value:importPeriod.selected.value}'] = preview.update.ids.importPeriod.selected;
+      assert.equal(values['{value:importPeriod.selected.value}'],'all');
+      const submit = components.get('importConfirmButton').events[0].action.find((a: any)=>a.type==='script');
+      const actualArgs = submit.args.map((arg: string)=>values[arg]??arg);
+      const importEnv = { ...env, JTM_DB_USERNAME:'billing_importer' };
+      const result=JSON.parse((await execute(uiCli,actualArgs,{env:importEnv,cwd:directory})).stdout);
+      assert.match(result.update.ids.importStatus.text,/已导入 3 笔/);
+      assert.equal(result.update.ids.reportRows.data.src.find((r:any)=>r.uid==='bana')['cost.text'],'¥0.03');
+      const summary=await queryBilling(readerUrl,{start:'2026-12-26',end:'2026-12-26'});
+      assert.deepEqual(summary.channels.find(r=>r.channel==='bana'),{
+        channel:'bana',records:'3',refundRecords:'1',consumedCny:'0.130000',refundedCny:'0.100000',netCny:'0.030000',credits:null,
+      });
+      assert.equal((await importBillingCsv(writerUrl,'bana',file)).inserted,0);
+      assert.equal((await admin!.query("SELECT count(*) FROM bana_billing WHERE request_id='same-request'")).rows[0].count,'2');
+      await admin!.query("INSERT INTO jt_billing (log_time,type,channel,cost) VALUES ('2026-12-26 12:00:00','消耗','#89 Bana',1)");
+      const mapped=await run(['billing','summary','--start','2026-12-26','--end','2026-12-26','--channel-mappings','bana=89']);
+      assert.equal(mapped.profitCny,'0.970000');
+      // Source rows are fully validated before any write, including Excel data.
+      await assert.rejects(importBillingCsv(writerUrl,'bana',fileURLToPath(new URL('./fixtures/bana-formula.xlsx',import.meta.url))));
+      await assert.rejects(importBillingCsv(readerUrl,'bana',file));
+      for(const id of Object.keys(result.update.ids))assert.ok(components.has(id),id);
+    });
+    await t.test('Bana refund-only days, timezone boundaries, concurrent imports, rollback and pre-migration reports', async () => {
+      const file=join(directory,'bana.csv');
+      const record=csvRecord('bana',{'时间':'2026-12-26T16:00:00.000001Z','请求日志 ID':'refund-only','变动金额':'0.100000'});
+      await writeFile(file,csvText('bana',[record]));
+      const concurrent=await Promise.all([importBillingCsv(writerUrl,'bana',file),importBillingCsv(writerUrl,'bana',file)]);
+      assert.equal(concurrent.reduce((sum,r)=>sum+r.inserted,0),1);
+      const summary=await queryBilling(readerUrl,{start:'2026-12-27',end:'2026-12-27'});
+      assert.equal(summary.channels.find(r=>r.channel==='bana')!.netCny,'-0.100000');
+      const stored=(await admin!.query("SELECT log_time::text FROM bana_billing WHERE request_id='refund-only'")).rows[0];
+      assert.equal(stored.log_time,'2026-12-27 00:00:00.000001');
+      await admin!.query("ALTER TABLE bana_billing ADD CONSTRAINT reject_bana_test CHECK (reason <> 'reject-import')");
+      const rows=Array.from({length:251},(_,i)=>csvRecord('bana',{'请求日志 ID':`bana-rollback-${i}`,'原因':i===250?'reject-import':'normal'}));
+      await writeFile(file,csvText('bana',rows));
+      await assert.rejects(importBillingCsv(writerUrl,'bana',file));
+      assert.equal((await admin!.query("SELECT count(*) FROM bana_billing WHERE request_id LIKE 'bana-rollback-%'")).rows[0].count,'0');
+      await admin!.query('ALTER TABLE bana_billing DROP CONSTRAINT reject_bana_test');
+      await admin!.query('ALTER TABLE bana_billing RENAME TO bana_billing_pending');
+      try {
+        const report=await queryBilling(readerUrl,{start:'2026-12-26',end:'2026-12-26'});
+        assert.equal(report.channels.find(r=>r.channel==='bana')!.records,'0');
+      } finally {await admin!.query('ALTER TABLE bana_billing_pending RENAME TO bana_billing');}
     });
     await t.test('empty UI results are explicit and database failures clear stale amounts without exposing connection details', async () => {
       const empty = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);

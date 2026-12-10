@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { sumDecimals } from './money.ts';
 import { validateDate } from './dates.ts';
-import type { JtBillingInsert, MeBillingInsert, MyuBillingInsert, TyyBillingInsert, XhBillingInsert } from './database.ts';
+import type { JtBillingInsert, MeBillingInsert, MyuBillingInsert, TyyBillingInsert, XhBillingInsert, BanaBillingInsert } from './database.ts';
 
 const text = z.string();
 const required = text.trim().min(1, 'is required');
@@ -125,3 +125,32 @@ export const xhCsvRowSchema = z.object({
   }
   return { log_time: row['时间'], type: row['类型'], model: row['模型'], amount: row['金额'], detail: row['说明'] } satisfies XhBillingInsert;
 });
+
+const banaTimestamp = text.trim().transform((value, ctx) => {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (!match || !timestamp.safeParse(`${match[1]} ${match[2]}${match[3] ?? ''}`).success) {
+    ctx.addIssue({ code: 'custom', message: 'must be an ISO timestamp with an explicit timezone' });
+    return z.NEVER;
+  }
+  const offset = match[4]!;
+  if (offset !== 'Z' && (Number(offset.slice(1, 3)) > 23 || Number(offset.slice(4)) > 59)) {
+    ctx.addIssue({ code: 'custom', message: 'must have a valid timezone offset' });
+    return z.NEVER;
+  }
+  const instant = Date.parse(`${match[1]}T${match[2]}${offset}`);
+  if (!Number.isFinite(instant)) {
+    ctx.addIssue({ code: 'custom', message: 'must be a valid timestamp' });
+    return z.NEVER;
+  }
+  // Move to Shanghai wall time independently of the process/database timezone.
+  // Keep fractional seconds separately so microseconds are never truncated.
+  const local = new Date(instant + 8 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
+  return `${local}${(match[3] ?? '').replace(/0+$/, '').replace(/\.$/, '')}`;
+}).pipe(timestamp);
+
+export const banaCsvRowSchema = z.object({
+  '类型': z.literal('消费'), '变动金额': decimal(6, 20).transform(value => sumDecimals([value, '0.000000'])),
+  '原因': text, '请求日志 ID': required, '时间': banaTimestamp,
+}).transform(row => ({
+  log_time: row['时间'], type: row['类型'], amount: row['变动金额'], reason: row['原因'], request_id: row['请求日志 ID'],
+} satisfies BanaBillingInsert));
