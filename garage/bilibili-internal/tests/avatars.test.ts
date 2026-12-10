@@ -56,6 +56,7 @@ test('synchronous fallback limits concurrency, downloads before returning and re
   assert.equal(output.items.length, 8);
   assert.equal(output.items[0].icon.path, result.icons.get(avatarId(rooms[0]!)));
   assert.equal(output.rerun, undefined);
+  assert.deepEqual(output.cache, { seconds: 60 });
   assert.equal(output.items[0].arg, 'https://live.bilibili.com/1');
 });
 
@@ -72,12 +73,14 @@ test('background downloads progressively appear, reruns reuse jobs, and polling 
   assert.equal(first!.icons.size, 0);
   const initial = liveFollowingFeedback(rooms, first!);
   assert.equal(initial.rerun, 0.5);
+  assert.deepEqual(initial.cache, { seconds: 0 });
   assert.equal(initial.items[0]!.icon, undefined);
   const request: typeof fetch = async () => new Response(png);
   assert.equal(await downloadAvatar(jobs[0]!, cacheDir, request), true);
   const partial = await prepareAvatars(rooms, cacheDir, queue);
   const next = liveFollowingFeedback(rooms, partial, initial.variables!.BI_AVATAR_POLL_STARTED_AT);
   assert.equal(next.rerun, 0.5);
+  assert.deepEqual(next.cache, { seconds: 0 });
   assert.equal(partial.icons.size, 1);
   assert.equal(jobs.length, 2);
   assert.deepEqual(next.items.map(item => item.uid), initial.items.map(item => item.uid));
@@ -85,6 +88,7 @@ test('background downloads progressively appear, reruns reuse jobs, and polling 
   assert.equal(await downloadAvatar(jobs[1]!, cacheDir, request), true);
   const complete = liveFollowingFeedback(rooms, await prepareAvatars(rooms, cacheDir, queue));
   assert.equal(complete.rerun, undefined);
+  assert.deepEqual(complete.cache, { seconds: 60 });
   assert.ok(complete.items.every(item => item.icon?.path));
   const manifest = await readFile(join(cacheDir, 'avatars', 'jobs', `${jobs[0]}.json`), 'utf8');
   assert.ok(!manifest.includes('Cookie'));
@@ -100,6 +104,7 @@ test('download errors are bounded and cooled down; failed enqueue falls back syn
   assert.equal(requests, 2);
   assert.equal(failed.icons.size, 0);
   assert.equal(failed.pending, false);
+  assert.deepEqual(liveFollowingFeedback([room(1)], failed).cache, { seconds: 0 });
   await prepareAvatars([room(1)], cacheDir, unavailable, invalid);
   assert.equal(requests, 2);
   const changed = { ...room(1), face: 'https://example.com/new.png' };

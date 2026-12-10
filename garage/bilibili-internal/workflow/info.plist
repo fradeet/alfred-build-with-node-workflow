@@ -195,7 +195,7 @@
 				<key>queuemode</key>
 				<integer>1</integer>
 				<key>runningsubtext</key>
-				<string></string>
+				<string>Loading...</string>
 				<key>script</key>
 				<string>./cli following live --output-format alfred</string>
 				<key>scriptargtype</key>
@@ -207,7 +207,7 @@
 				<key>subtext</key>
 				<string></string>
 				<key>title</key>
-				<string>Live</string>
+				<string>Bilibili Live Streamer</string>
 				<key>type</key>
 				<integer>0</integer>
 				<key>withspace</key>

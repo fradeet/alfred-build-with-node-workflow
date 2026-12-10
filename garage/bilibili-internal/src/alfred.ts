@@ -9,6 +9,7 @@ export function liveFollowingFeedback(rooms: LiveRoom[], avatars: AvatarResult, 
   const rerun = avatars.pending && now - startedAt < 30_000;
   return {
     skipknowledge: true,
+    cache: { seconds: !avatars.pending && rooms.every(room => avatars.icons.has(avatarId(room))) ? 60 : 0 },
     variables: { BI_AVATAR_POLL_STARTED_AT: avatars.pending ? String(startedAt) : '' },
     ...(rerun ? { rerun: 0.5 } : {}),
     items: rooms.length ? rooms.map(room => {
