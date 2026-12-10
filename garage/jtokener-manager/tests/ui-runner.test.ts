@@ -17,7 +17,7 @@ test('UI adapter returns error actions successfully while standalone CLI retains
   const env = { ...process.env, JTM_DB_ENDPOINT: '127.0.0.1:1', JTM_DB_USERNAME: 'test', JTM_DB_NAME: 'test' };
   const response = await execute(ui, args, { env });
   const result = JSON.parse(response.stdout);
-  assert.match(result.update.ids.importStatus.text, /Unable to read the CSV/);
+  assert.match(result.update.ids.importStatus.text, /无法读取 CSV/);
   for (const id of controlIds) assert.equal(result.update.ids[id].enabled, true);
   await assert.rejects(execute(cli, args, { env }), (error: unknown) => {
     assert.equal((error as { code: number }).code, 1);
@@ -33,12 +33,12 @@ test('missing output, runtime crashes and timeouts all restore UI controls', asy
       await writeFile(script, source);
       const response = JSON.parse(JSON.stringify(await runUICommand(script, ['billing', 'import'])));
       for (const id of controlIds) assert.equal(response.update.ids[id].enabled, true);
-      assert.match(response.update.ids.importStatus.text, /could not finish/);
+      assert.match(response.update.ids.importStatus.text, /未能完成/);
       assert.ok(!JSON.stringify(response).includes('private runtime detail'));
     }
     await writeFile(script, 'setInterval(() => {}, 1000)');
     const response = JSON.parse(JSON.stringify(await runUICommand(script, ['billing', 'summary'], 100)));
-    assert.match(response.update.ids.status.text, /timed out/);
+    assert.match(response.update.ids.status.text, /操作超时/);
     assert.equal(response.update.ids.totalAmount.text, '—');
     for (const id of controlIds) assert.equal(response.update.ids[id].enabled, true);
 

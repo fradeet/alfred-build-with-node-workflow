@@ -138,7 +138,7 @@ test('built CLI handles help and rejects invalid commands with the correct outpu
       const response = JSON.parse(result.stdout);
       assert.equal(response.update.ids.queryButton.enabled, true);
       assert.equal(response.update.ids.totalAmount.text, '—');
-      assert.equal(response.update.ids.myu_profit.text, '—');
+      assert.equal(response.update.ids.reportRows.data.src.find((row: any) => row.uid === 'myu')['profit.text'], '—');
       assert.equal(response.update.ids.status.colour, 'systemRedColor');
       return true;
     });

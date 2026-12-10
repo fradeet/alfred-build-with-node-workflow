@@ -28,7 +28,7 @@ export async function runUICommand(script: string, args: string[], timeout = 450
   }
   const isImport = args.some((arg, index) => arg === 'billing' && ['import', 'inspect-csv'].includes(args[index + 1] ?? ''));
   const message = timedOut
-    ? 'The operation timed out. Check database access and try again.'
-    : 'The operation could not finish. Check the workflow runtime and try again.';
+    ? '操作超时，请检查数据库连接后重试。'
+    : '操作未能完成，请检查工作流运行环境后重试。';
   return isImport ? importFailed(message) : reportFailed(message);
 }

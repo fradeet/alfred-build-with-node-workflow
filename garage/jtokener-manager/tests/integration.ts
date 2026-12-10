@@ -138,10 +138,9 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       for (const row of empty.channels) assert.equal(row.records, '0');
       const emptyUI = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);
       assert.equal(emptyUI.update.ids.profitAmount.text, '—');
-      assert.equal(emptyUI.update.ids.resolveMappingsButton.hidden, true);
-      assert.equal(emptyUI.update.ids.myu_revenue.text, 'No records');
-      assert.equal(emptyUI.update.ids.myu_cost.text, 'No records');
-      assert.equal(emptyUI.update.ids.myu_profit.text, '—');
+      assert.equal(emptyUI.update.ids.reportRows.data.src.find((row: any) => row.uid === 'myu')['revenue.text'], '无记录');
+      assert.equal(emptyUI.update.ids.reportRows.data.src.find((row: any) => row.uid === 'myu')['cost.text'], '无记录');
+      assert.equal(emptyUI.update.ids.reportRows.data.src.find((row: any) => row.uid === 'myu')['profit.text'], '—');
       await admin!.query("INSERT INTO jt_billing (log_time,type,cost) VALUES ('2026-12-11', '退款', 5)");
       const refunds = await queryBilling(readerUrl, { start: '2026-12-11', end: '2026-12-11' });
       assert.equal(Number(refunds.revenueCny), -5);
@@ -154,9 +153,8 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.equal(cancelled.unmapped.records, '2');
       assert.equal(cancelled.profitCny, null); // Zero money is not proof that mappings are complete.
       const cancelledUI = await run(['billing', 'summary', '--start', '2026-12-13', '--end', '2026-12-13', '--output-format', 'ui']);
-      assert.equal(cancelledUI.update.ids.unmapped_revenue.text, '¥0.00');
-      assert.equal(cancelledUI.update.ids.resolveMappingsButton.hidden, false);
-      assert.match(cancelledUI.update.ids.profitAmountHint.text, /Partial/);
+      assert.equal(cancelledUI.update.ids.reportRows.data.src.find((row: any) => row.uid === 'unmapped')['revenue.text'], '¥0.00');
+      assert.match(cancelledUI.update.ids.profitAmountHint.text, /部分结果/);
     });
     await t.test('static multiline configuration reassigns IDs, leaves legacy names unmapped and counts each upstream cost once', async () => {
       const names = ['#101 MYU A', '#102 MYU B', '#103 ME C'];
@@ -177,8 +175,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.equal(reassigned.profitCny, '-0.561004');
       const unmapped = await run([...args, '--channel-mappings', 'myu=102\nme=103', '--output-format', 'ui']);
       assert.equal(unmapped.update.ids.profitAmount.text, '—');
-      assert.equal(unmapped.update.ids.resolveMappingsButton.hidden, false);
-      assert.match(unmapped.update.ids.status.text, /Workflow Configuration/);
+      assert.match(unmapped.update.ids.status.text, /工作流配置/);
       const blank = await run([...args, '--channel-mappings', '']);
       assert.equal(blank.unmapped.channelCount, 3);
       const empty = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--channel-mappings', 'myu=101,999']);
@@ -186,9 +183,9 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.ok(empty.jtChannels.some((row: any) => row.channelId === '999' && row.upstream === 'myu' && row.records === '0'));
       assert.ok(empty.jtChannels.some((row: any) => row.name === null && row.upstream === null));
       const invalid = JSON.parse((await execute(uiCli, [...args, '--channel-mappings', 'myu=101\nme=00101', '--output-format', 'ui'], { env, cwd: directory })).stdout);
-      assert.match(invalid.update.ids.status.text, /Channel mappings line 2/);
+      assert.match(invalid.update.ids.status.text, /渠道映射第 2 行/);
       assert.equal(invalid.update.ids.totalAmount.text, '—');
-      assert.equal(invalid.update.ids.mappingChannel.items.length, 1);
+      assert.equal(invalid.update.ids.mappingChannel.data.src.length, 0);
       // Old file settings are ignored, and the file stays untouched.
       const legacy = join(directory, 'legacy.json');
       await writeFile(legacy, '{invalid legacy file');
@@ -229,7 +226,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       const mappingConfig = definition.userconfigurationconfig.find((entry: any) => entry.variable === 'JTM_CHANNEL_MAPPINGS');
       assert.equal(mappingConfig.type, 'textarea');
       assert.equal(mappingConfig.config.default, '');
-      assert.equal(mappingConfig.label, 'Channel mappings');
+      assert.equal(mappingConfig.label, '渠道映射');
       const failed = JSON.parse(JSON.stringify(reportFailed('Example failure')));
       for (const id of Object.keys(failed.update.ids)) assert.ok(components.has(id));
       for (const script of scripts.filter(script => script.args[1] === 'summary')) {
@@ -241,8 +238,8 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         for (const id of controlIds) assert.equal(result.update.ids[id].enabled, true);
         if (resolved.includes('--start')) {
           assert.equal(result.update.ids.totalAmount.text, '¥2.71');
-          assert.equal(result.update.ids.myu_cost.text, '¥2.02');
-          assert.match(result.update.ids.meCredits.text, /125\.51 credits/);
+          assert.equal(result.update.ids.reportRows.data.src.find((row: any) => row.uid === 'myu')['cost.text'], '¥2.02');
+          assert.match(result.update.ids.meCredits.text, /125\.51 积分/);
           assert.match(result.update.ids.resultRange.text, /2026-12-09/);
         }
       }
@@ -342,18 +339,18 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       const actualArgs = submit.args.map((arg: string) => replacements[arg] ?? arg);
       const importEnv = { ...env, JTM_DB_USERNAME: 'billing_importer' };
       const result = JSON.parse((await execute(uiCli, actualArgs, { env: importEnv, cwd: directory })).stdout);
-      assert.match(result.update.ids.importStatus.text, /imported 1 of 1/);
+      assert.match(result.update.ids.importStatus.text, /共 1 笔，已导入 1 笔/);
       assert.equal(result.update.ids.totalAmount.text, '¥2.71');
       for (const id of controlIds) assert.equal(result.update.ids[id].enabled, true);
       for (const id of Object.keys(result.update.ids)) assert.ok(components.has(id));
       const repeat = JSON.parse((await execute(uiCli, actualArgs, { env: importEnv, cwd: directory })).stdout);
-      assert.match(repeat.update.ids.importStatus.text, /imported 0 of 1.*1 duplicates skipped/);
+      assert.match(repeat.update.ids.importStatus.text, /已导入 0 笔.*跳过 1 笔重复记录/);
       const jsonArgs = [...actualArgs];
       jsonArgs[jsonArgs.indexOf('--output-format') + 1] = 'json';
       const json = JSON.parse((await execute(cli, jsonArgs, { env: importEnv, cwd: directory })).stdout);
       assert.deepEqual(json, { channel: 'jt', records: 1, inserted: 0, skipped: 1 });
       const failed = JSON.parse((await execute(uiCli, actualArgs, { env, cwd: directory })).stdout);
-      assert.match(failed.update.ids.importStatus.text, /CSV import failed/);
+      assert.match(failed.update.ids.importStatus.text, /CSV 导入失败/);
       for (const id of controlIds) assert.equal(failed.update.ids[id].enabled, true);
     });
     await t.test('TYY replaces one period, preserves identical rows, maps revenue and rolls back later failures', async () => {
@@ -393,7 +390,8 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       await writeFile(file, csvText('tyy', [record]));
       await assert.rejects(importBillingCsv(readerUrl, 'tyy', file, '202612'));
       const concurrent = await Promise.all([importBillingCsv(writerUrl, 'tyy', file, '202612'), importBillingCsv(writerUrl, 'tyy', file, '202612')]);
-      assert.equal(concurrent[1]!.replaced, 1);
+      // Either request may acquire the database lock first.
+      assert.deepEqual(concurrent.map(result => result.replaced).sort(), [1, 2]);
       assert.equal((await admin!.query("SELECT count(*) FROM tyy_billing WHERE billing_period='202612'")).rows[0].count, '1');
     });
     await t.test('TYY file inspection supplies actual periods to the UI import and mapping actions', async () => {
@@ -423,13 +421,13 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       const actualArgs = submit.args.map((arg: string) => values[arg] ?? arg);
       const importEnv = { ...env, JTM_DB_USERNAME: 'billing_importer' };
       const result = JSON.parse((await execute(uiCli, actualArgs, { env: importEnv, cwd: directory })).stdout);
-      assert.match(result.update.ids.importStatus.text, /TYY 202701: replaced 0 old records with 2/);
-      assert.equal(result.update.ids.tyy_cost.text, '¥16.40');
+      assert.match(result.update.ids.importStatus.text, /TYY 202701：已替换 0 笔旧记录，导入 2 笔/);
+      assert.equal(result.update.ids.reportRows.data.src.find((row: any) => row.uid === 'tyy')['cost.text'], '¥16.40');
       const mapped = JSON.parse((await execute(uiCli, ['billing', 'summary', '--start', '2027-01-02', '--end', '2027-01-02', '--output-format', 'ui'], { env: { ...env, JTM_CHANNEL_MAPPINGS: 'tyy=55' }, cwd: directory })).stdout);
-      assert.ok(mapped.update.ids.mappingChannel.items.some((item: any) => item.text.includes('#55 TYY → TYY')));
+      assert.ok(mapped.update.ids.mappingChannel.data.src.some((item: any) => item['mappingText.text'].includes('#55 TYY → TYY')));
       for (const id of Object.keys(result.update.ids)) assert.ok(components.has(id), id);
       const invalid = JSON.parse((await execute(uiCli, ['billing', 'inspect-csv', '--channel', 'tyy', '--file', '/missing', '--output-format', 'ui'], { env })).stdout);
-      assert.match(invalid.update.ids.importStatus.text, /Unable to read/);
+      assert.match(invalid.update.ids.importStatus.text, /无法读取/);
       // Keep later empty-range scenarios isolated from these synthetic imports.
       await admin!.query("DELETE FROM tyy_billing WHERE billing_period IN ('202701','202702')");
     });
@@ -454,9 +452,9 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.equal(mapped.unmapped.channelCount, 1);
       assert.equal(mapped.unmapped.revenueCny, '0.500000');
       const uiResult = await run([...summaryArgs, '--channel-mappings', 'myu=9', '--output-format', 'ui']);
-      const items = uiResult.update.ids.mappingChannel.items.filter((item: any) => item.value === channelKey('#9'));
+      const items = uiResult.update.ids.mappingChannel.data.src.filter((item: any) => item.uid === channelKey('#9'));
       assert.equal(items.length, 1);
-      assert.match(items[0].text, /#9 Renamed → MYU · 2 records/);
+      assert.match(items[0]['mappingText.text'], /#9 Renamed → MYU · 2 笔记录/);
       const stored = await admin!.query("SELECT channel FROM jt_billing WHERE request_id='id-old'");
       assert.equal(stored.rows[0].channel, '#9 To 文本模型');
 
@@ -498,8 +496,8 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.equal(concurrent.reduce((sum,r)=>sum+r.inserted,0), 1);
       await assert.rejects(importBillingCsv(readerUrl, 'xh', file));
       const uiResult = await run(['billing','summary','--start','2026-12-21','--end','2026-12-21','--channel-mappings','xh=88','--output-format','ui']);
-      assert.equal(uiResult.update.ids.xh_cost.text, '¥4.33');
-      assert.equal(uiResult.update.ids.xh_profit.text, '¥5.67');
+      assert.equal(uiResult.update.ids.reportRows.data.src.find((row: any) => row.uid === 'xh')['cost.text'], '¥4.33');
+      assert.equal(uiResult.update.ids.reportRows.data.src.find((row: any) => row.uid === 'xh')['profit.text'], '¥5.67');
     });
     await t.test('XH unfreeze-only dates have records and zero cost; pending migration does not break old reports', async () => {
       const file = join(directory, 'XH unfreeze.csv');
@@ -517,14 +515,14 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
     await t.test('empty UI results are explicit and database failures clear stale amounts without exposing connection details', async () => {
       const empty = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);
       assert.equal(empty.update.ids.totalAmount.text, '¥0.00');
-      assert.match(empty.update.ids.status.text, /No billing records/);
+      assert.match(empty.update.ids.status.text, /没有账单记录/);
       await admin!.query('DROP TABLE public.me_billing');
       await assert.rejects(execute(cli, [...args, '--output-format', 'ui'], { env, cwd: directory }), (error: unknown) => {
         const failure = error as Error & { code: number; stdout: string; stderr: string };
         assert.equal(failure.code, 1);
         const result = JSON.parse(failure.stdout);
         assert.equal(result.update.ids.totalAmount.text, '—');
-        assert.equal(result.update.ids.me_cost.text, '—');
+        assert.equal(result.update.ids.reportRows.data.src.find((row: any) => row.uid === 'me')['cost.text'], '—');
         for (const id of controlIds) assert.equal(result.update.ids[id].enabled, true);
         assert.ok(!failure.stdout.includes(readerUrl));
         assert.ok(!failure.stderr.includes(readerUrl));

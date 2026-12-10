@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { uiError } from './ui-messages.ts';
 import { Command, CommanderError, Option } from 'commander';
 import { channels, queryBilling, type BillingReport, type Channel } from './billing.ts';
 import { loadDatabaseUrl, loadChannelMappings } from './config.ts';
@@ -93,7 +94,7 @@ try {
     console.error(message);
     // Recognize the requested UI format even when argument parsing failed.
     const isUI = args.includes('--output-format=ui') || args.some((arg, i) => arg === '--output-format' && args[i + 1] === 'ui');
-    if (isUI) console.log(JSON.stringify(isImport ? importFailed(message) : reportFailed(message)));
+    if (isUI) console.log(JSON.stringify(isImport ? importFailed(uiError(message)) : reportFailed(uiError(message))));
     process.exitCode = 1;
   }
 }

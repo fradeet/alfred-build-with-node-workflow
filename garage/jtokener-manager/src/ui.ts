@@ -1,4 +1,4 @@
-import type { Action, ChildConstraints, JSONActions, Label, SchemaAlfredUI, ViewFor } from 'alfred-ui-types/schema';
+import type { Action, JSONActions, Label, SchemaAlfredUI, ViewFor } from 'alfred-ui-types/schema';
 import { importStarted, loading, csvInspectStarted, csvSourceChanged } from './feedback.ts';
 import type { Preset } from './dates.ts';
 import { workflowDatabaseVariables, workflowMappingVariables } from './config.ts';
@@ -13,9 +13,9 @@ export function queryActions(preset?: Preset): readonly Action[] {
     },
   ];
 }
-const panelIds = ['mappingPanel', 'importPanel', 'detailsPanel'] as const;
+const panelIds = ['reportPanel', 'mappingPanel', 'importPanel', 'detailsPanel'] as const;
 function showPanel(panel?: typeof panelIds[number]): JSONActions {
-  return { update: { ids: Object.fromEntries(panelIds.map(id => [id, { hidden: id !== panel }])) } };
+  return { update: { ids: Object.fromEntries(panelIds.map(id => [id, { hidden: id !== (panel ?? 'reportPanel') }])) } };
 }
 const panelButton = (text: string, panel?: typeof panelIds[number]) => ({
   type: 'button', text, events: [{ triggers: 'actioned', action: { type: 'json', src: showPanel(panel) } }],
@@ -34,21 +34,21 @@ export const importActions = [
 const importControls = {
   type: 'view', layout: 'inline', spacing: 10, constraints: leftAligned,
   components: [
-    label('CSV source'),
+    label('CSV 来源'),
     {
       type: 'picker', id: 'importChannel', selected: 'jt',
-      items: [{ text: 'JT revenue', value: 'jt' }, { text: 'MYU cost', value: 'myu' }, { text: 'ME cost', value: 'me' }, { text: 'TYY cost', value: 'tyy' }, { text: 'XH cost', value: 'xh' }],
-      accessibility: { label: 'CSV source' },
+      items: [{ text: 'JT 收入', value: 'jt' }, { text: 'MYU 成本', value: 'myu' }, { text: 'ME 成本', value: 'me' }, { text: 'TYY 成本', value: 'tyy' }, { text: 'XH 成本', value: 'xh' }],
+      accessibility: { label: 'CSV 来源' },
       events: [{ triggers: 'changed', action: { type: 'json', src: csvSourceChanged() } }],
     },
     {
-      type: 'button', id: 'importButton', text: 'Select CSV…',
+      type: 'button', id: 'importButton', text: '选择 CSV…',
       events: [{ triggers: 'actioned', action: {
         type: 'json', src: { opendialog: {
           canchoosefiles: true, canchoosefolders: false, multiselect: false,
           filetypes: ['public.comma-separated-values-text'],
-          message: 'Select the billing CSV to read available billing periods before importing.',
-          prompt: 'Select', setvariable: 'import_file', action: [
+          message: '选择账单 CSV，读取可用账期后再导入。',
+          prompt: '选择', setvariable: 'import_file', action: [
             { type: 'json', src: csvInspectStarted() },
             { type: 'script', src: 'scripts/ui.mjs', async: true,
               args: ['billing', 'inspect-csv', '--channel', '{value:importChannel.selected.value}',
@@ -62,24 +62,24 @@ const importControls = {
 const dateControls = {
   type: 'view', layout: 'inline', spacing: 10, constraints: leftAligned,
   components: [
-    label('From'),
+    label('开始'),
     {
       id: 'startDate', type: 'textfield', placeholder: 'YYYY-MM-DD', focus: true,
-      constraints: { size: { width: 140 } }, accessibility: { label: 'Start date' },
+      constraints: { size: { width: 140 } }, accessibility: { label: '开始日期' },
       events: [{ triggers: 'actioned', action: queryActions() }],
     },
-    label('To'),
+    label('结束'),
     {
       id: 'endDate', type: 'textfield', placeholder: 'YYYY-MM-DD',
-      constraints: { size: { width: 140 } }, accessibility: { label: 'End date, included' },
+      constraints: { size: { width: 140 } }, accessibility: { label: '结束日期（含当天）' },
       events: [{ triggers: 'actioned', action: queryActions() }],
     },
-    { id: 'queryButton', type: 'button', text: 'Query', shortcut: '⌘R', events: [{ triggers: 'actioned', action: queryActions() }] },
+    { id: 'queryButton', type: 'button', text: '查询', shortcut: '⌘R', events: [{ triggers: 'actioned', action: queryActions() }] },
   ],
 } as const satisfies ViewFor<'inline'>;
 const presetButtons = {
   type: 'view', layout: 'inline', spacing: 8, constraints: leftAligned,
-  components: ([['today', 'Today'], ['yesterday', 'Yesterday'], ['last7days', 'Last 7 days'], ['month', 'This month']] as const)
+  components: ([['today', '今天'], ['yesterday', '昨天'], ['last7days', '近 7 天'], ['month', '本月']] as const)
     .map(([preset, text]) => ({
       type: 'view', id: `${preset}Selection`, layout: 'inline', padding: 3, cornerradius: 7,
       components: [{
@@ -90,50 +90,38 @@ const presetButtons = {
 } as const satisfies ViewFor<'inline'>;
 
 const mappingControls = {
-  id: 'mappingPanel', hidden: true, type: 'view', layout: 'inline', direction: 'vertical', spacing: 8, padding: 12,
+  id: 'mappingPanel', hidden: true, type: 'view', layout: 'border', spacing: 8, padding: 12,
   background: { light: '#00000005', dark: '#ffffff08' }, cornerradius: 8,
   components: [
-    label('JT channel mappings', { font: { size: 16, weight: 'semibold' } }),
+    { type: 'view', layout: 'inline', direction: 'vertical', spacing: 8, constraints: { region: 'top' }, components: [
+      label('JT 渠道映射', { font: { size: 16, weight: 'semibold' } }),
+      label('在工作流配置的「渠道映射」中修改后，重新打开窗口。每行一个上游：myu=9,12 · me=3 · tyy=15 · xh=20。', {
+        id: 'mappingStatus', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap',
+      }),
+    ] },
     {
-      type: 'view', layout: 'inline', spacing: 8, constraints: leftAligned,
-      components: [
-        {
-          type: 'picker', id: 'mappingChannel', selected: '__select__',
-          items: [{ text: 'Select a JT channel…', value: '__select__' }],
-          constraints: { size: { width: 720 } }, accessibility: { label: 'JT channel and its current upstream mapping' },
-        },
-      ],
+      type: 'dataview', id: 'mappingChannel', placeholder: '查询后显示渠道映射',
+      constraints: { region: 'centre' }, accessibility: { label: 'JT 渠道及当前上游归属' },
+      behaviour: { selection: { allowempty: true } },
+      cell: { height: 36, root: label('', { id: 'mappingText' }) }, data: { src: [] },
     },
-    label('Edit Channel mappings in Workflow Configuration, then reopen this window. One upstream per line: myu=9,12 · me=3 · tyy=15 · xh=20.', {
-      id: 'mappingStatus', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap',
-    }),
-    { ...panelButton('Done'), constraints: leftAligned },
+    { ...panelButton('完成'), constraints: { region: 'bottom', position: 'left' } },
   ],
-} as const satisfies ViewFor<'inline'>;
+} as const satisfies ViewFor<'border'>;
 
-type TableCell = (Label | ViewFor<'inline'>) & { constraints: ChildConstraints<'flex'> };
-const tableComponents: TableCell[] = ['Upstream', 'JT net revenue', 'Net cost', 'Gross profit'].map((text, col) => ({
-  ...label(text, { font: { size: 12, weight: 'semibold' }, colour: 'secondaryLabelColor', textalign: col === 0 ? 'left' : 'right' }),
-  constraints: { grid: { row: 0, col, colweight: col === 0 ? 1 : 0.6 } },
-}));
-for (const [index, channel] of (['myu', 'me', 'tyy', 'xh', 'unmapped'] as const).entries()) {
-  tableComponents.push({
-    type: 'view', layout: 'inline', direction: 'vertical', spacing: 4,
-    constraints: { grid: { row: (index + 1) * 2, col: 0, colweight: 1 } },
-    components: [label(channel === 'unmapped' ? 'Unmapped' : channel.toUpperCase(), { id: `${channel}_name`, colour: channel === 'unmapped' ? 'systemOrangeColor' : 'labelColor', font: { size: 15, weight: 'semibold' } }),
-      label('—', { id: `${channel}_records`, colour: 'secondaryLabelColor', font: { size: 11 }, linebreak: 'wordwrap' })],
-  });
-  for (const [column, field] of ['revenue', 'cost', 'profit'].entries()) {
-    tableComponents.push({ ...label('—', {
-      id: `${channel}_${field}`, textalign: 'right', selectable: true,
-      font: { size: 17, weight: field === 'profit' ? 'semibold' : 'regular', monospaced: 'digits' },
-    }), constraints: { grid: { row: (index + 1) * 2, col: column + 1, colweight: 0.6 } } });
-  }
-}
+const tableHeadings = ['上游', 'JT 净收入', '净成本', '毛利'];
+const tableHeader = {
+  type: 'view', layout: 'flex', rows: 1, cols: 4, spacing: 10, padding: 8,
+  components: tableHeadings.map((text, col) => ({
+    ...label(text, { font: { size: 12, weight: 'semibold' }, colour: 'secondaryLabelColor', textalign: col === 0 ? 'left' : 'right' }),
+    constraints: { grid: { row: 0, col, colweight: col === 0 ? 1 : 0.6 } },
+  })),
+} as const satisfies ViewFor<'flex'>;
+
 const totals = {
   type: 'view', layout: 'flex', rows: 1, cols: 3, spacing: 16, padding: 16, cornerradius: 10,
   background: { light: '#00000008', dark: '#ffffff0d' },
-  components: ([['JT net revenue', 'totalAmount'], ['Imported net cost', 'costAmount'], ['Overall gross profit', 'profitAmount']] as const)
+  components: ([['JT 净收入', 'totalAmount'], ['已导入净成本', 'costAmount'], ['整体毛利', 'profitAmount']] as const)
     .map(([title, id], col) => ({
       type: 'view', layout: 'inline', direction: 'vertical', spacing: 6,
       constraints: { grid: { row: 0, col, colweight: 1 } },
@@ -144,69 +132,81 @@ const totals = {
 } as const satisfies ViewFor<'flex'>;
 
 const reportTable = {
-  type: 'view', layout: 'flex', rows: 11, cols: 4, spacing: 10,
-  constraints: { size: { height: 320 } },
+  id: 'reportPanel', type: 'view', layout: 'border',
   components: [
-    ...tableComponents,
-    ...[1, 3, 5, 7, 9].map(row => ({
-      type: 'view', background: 'separatorColor', constraints: {
-        size: { height: 1 }, grid: { row, col: 0, colspan: 4 },
-      },
-    } as const)),
+    { ...tableHeader, constraints: { region: 'top' } },
+    {
+      id: 'reportRows', type: 'dataview', constraints: { region: 'centre' },
+      placeholder: '查询后显示收入与成本', behaviour: { selection: { allowempty: true } },
+      data: { src: [] },
+      cell: { height: 56, root: {
+        type: 'view', layout: 'border', padding: 8, spacing: 4,
+        components: [
+          { type: 'view', layout: 'flex', rows: 1, cols: 4, spacing: 10, constraints: { region: 'centre' },
+            components: ['name', 'revenue', 'cost', 'profit'].map((field, col) => ({
+              ...label('—', { id: field, textalign: col === 0 ? 'left' : 'right',
+                font: { size: 15, weight: field === 'name' || field === 'profit' ? 'semibold' : 'regular', monospaced: 'digits' } }),
+              constraints: { grid: { row: 0, col, colweight: col === 0 ? 1 : 0.6 } },
+            })),
+          },
+          { ...label('', { id: 'records', colour: 'secondaryLabelColor', font: { size: 11 } }), constraints: { region: 'bottom' } },
+        ],
+      } },
+    },
   ],
-} as const satisfies ViewFor<'flex'>;
+} as const satisfies ViewFor<'border'>;
 
 export const ui = {
   variablesconfig: Object.fromEntries([...workflowDatabaseVariables, ...workflowMappingVariables].map(name => [name, { src: 'variable', scriptenv: true } as const])),
   iconpath: '../icon.png',
   window: {
-    title: 'Jtokener Revenue & Costs',
+    title: 'Jtokener 收入与成本',
+    resizeable: false, fullscreenable: false,
     root: {
-      type: 'view', layout: 'inline', direction: 'vertical', padding: 20, spacing: 12,
+      type: 'view', layout: 'border', padding: 20, spacing: 12,
       events: [{ triggers: 'launched', action: queryActions('today') }],
       components: [
-        label('Revenue & costs', { font: { size: 22, weight: 'bold' } }),
-        { type: 'view', layout: 'inline', direction: 'vertical', spacing: 8,
-          components: [dateControls, presetButtons,
-            label('Loading…', { id: 'resultRange', colour: 'secondaryLabelColor', font: { size: 11 } })] },
-        totals,
-        { type: 'view', layout: 'border', spacing: 12, components: [
-          { ...label('Loading…', { id: 'status', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }), constraints: { region: 'centre' } },
-          { ...panelButton('View mappings…', 'mappingPanel'), id: 'resolveMappingsButton', hidden: true, constraints: { region: 'right' } },
+        { type: 'view', layout: 'inline', direction: 'vertical', spacing: 12, constraints: { region: 'top' }, components: [
+          label('收入与成本', { font: { size: 22, weight: 'bold' } }),
+          { type: 'view', layout: 'inline', direction: 'vertical', spacing: 8,
+            components: [dateControls, presetButtons,
+              label('加载中…', { id: 'resultRange', colour: 'secondaryLabelColor', font: { size: 11 } })] },
+          totals,
+          label('加载中…', { id: 'status', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
         ] },
-        reportTable,
-        { type: 'view', layout: 'inline', spacing: 8, constraints: leftAligned, components: [
-          panelButton('View mappings…', 'mappingPanel'),
-          panelButton('Import data…', 'importPanel'),
-          panelButton('Calculation details', 'detailsPanel'),
+        { type: 'view', layout: 'inline', spacing: 8, constraints: { region: 'bottom' }, components: [
+          panelButton('查看映射…', 'mappingPanel'),
+          panelButton('导入数据…', 'importPanel'),
+          panelButton('计算说明', 'detailsPanel'),
         ] },
         // Hidden views retain their layout space in Alfred UI. Stack the panels
         // so they share one area and preserve selections and operation feedback.
-        { type: 'view', layout: 'stack', constraints: { size: { height: 200 } }, components: [
+        { type: 'view', layout: 'stack', constraints: { region: 'centre' }, components: [
+          reportTable,
           mappingControls,
           { id: 'importPanel', hidden: true, type: 'view', layout: 'inline', direction: 'vertical', spacing: 10, padding: 12,
             background: { light: '#00000005', dark: '#ffffff08' }, cornerradius: 8,
             components: [
               importControls,
               { type: 'view', layout: 'inline', spacing: 10, constraints: leftAligned, components: [
-                label('Billing period'),
+                label('账期'),
                 { type: 'picker', id: 'importPeriod', selected: 'all',
-                  items: [{ text: 'Select a CSV first', value: 'all' }], accessibility: { label: 'TYY billing period to replace' } },
-                { type: 'button', id: 'importConfirmButton', text: 'Import',
+                  items: [{ text: '请先选择 CSV', value: 'all' }], accessibility: { label: '需要替换的 TYY 账期' } },
+                { type: 'button', id: 'importConfirmButton', text: '导入',
                   events: [{ triggers: 'actioned', action: importActions }] },
               ] },
-              label('Import JT revenue and upstream cost CSVs covering the same date range.', { id: 'importStatus', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
-              { ...panelButton('Done'), constraints: leftAligned },
+              label('请导入覆盖相同日期范围的 JT 收入及上游成本 CSV。', { id: 'importStatus', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
+              { ...panelButton('完成'), constraints: leftAligned },
             ] },
           { id: 'detailsPanel', hidden: true, type: 'view', layout: 'inline', direction: 'vertical', spacing: 8, padding: 12,
             background: { light: '#00000005', dark: '#ffffff08' }, cornerradius: 8,
             components: [
-              label('Calculation details', { font: { size: 15, weight: 'semibold' } }),
-              label('Mapped gross profit: —', { id: 'mappedProfit', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
-              label('ME: 1 credit = ¥0.0099. Refund status does not change cost.', { id: 'meCredits', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
-              label('XH: ⚡1 = ¥1. Only usage counts as cost; unfreeze is excluded.', { colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
-              label('Gross profit = JT net revenue − imported upstream net cost. No records does not confirm that an export is complete.', { colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
-              { ...panelButton('Done'), constraints: leftAligned },
+              label('计算说明', { font: { size: 15, weight: 'semibold' } }),
+              label('已映射毛利：—', { id: 'mappedProfit', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
+              label('ME：1 积分 = ¥0.0099，退款状态不影响成本。', { id: 'meCredits', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
+              label('XH：⚡1 = ¥1，仅 usage 计入成本，unfreeze 不参与计算。', { colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
+              label('毛利 = JT 净收入 − 已导入上游净成本。没有记录不代表导出数据完整。', { colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
+              { ...panelButton('完成'), constraints: leftAligned },
             ] },
         ] },
       ],
