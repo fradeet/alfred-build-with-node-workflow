@@ -52,8 +52,8 @@ billing.command('inspect-csv').description('Validate a billing CSV or Bana Excel
     const parsed = await readBillingFile(options.channel, options.file);
     const periods = parsed.channel === 'tyy' ? [...new Set(parsed.rows.map(row => row.billing_period))].sort().reverse() : [];
     console.log(JSON.stringify(options.outputFormat === 'ui'
-      ? csvPrepared(options.channel, options.file, parsed.rows.length, periods)
-      : { channel: options.channel, records: parsed.rows.length, billingPeriods: periods }));
+      ? csvPrepared(options.channel, options.file, parsed.rows.length, periods, parsed.channel === 'bana' ? parsed.excluded ?? 0 : 0)
+      : { channel: options.channel, records: parsed.rows.length, billingPeriods: periods, ...(parsed.channel === 'bana' && parsed.excluded ? { excluded: parsed.excluded } : {}) }));
   });
 
 billing.command('import').description('Import CSV or Bana Excel; TYY replaces one billing period, other sources skip duplicates')

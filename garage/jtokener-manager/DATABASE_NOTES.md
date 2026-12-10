@@ -35,7 +35,7 @@ JT 到 TYY 的归属在 Workflow Configuration 的 Channel mappings 中静态配
 
 ## Bana 导入补充
 
-首次执行 `migrations/003-bana-billing.sql`。保存五个业务字段，Excel 读取「余额明细」工作表，也支持同表头 CSV。带时区时间转换至 Asia/Shanghai，金额按人民币余额变动保存；净成本 = 负数扣费绝对额 − 正数退款。仅接受「消费」类型。
+首次执行 `migrations/003-bana-billing.sql`。保存五个业务字段，Excel 读取「余额明细」工作表，也支持同表头 CSV；只要求五个必要字段存在，允许额外列与列顺序变化。带时区时间转换至 Asia/Shanghai，金额按人民币余额变动保存；净成本 = 负数扣费绝对额 − 正数退款。仅导入「消费」类型；「充值」「其他」调整行排除并报告 excluded 数量，未知类型仍报错。
 
 完整记录唯一约束 `(request_id, log_time, type, amount, reason)`；同请求同秒可同时记录扣费与退款，不能按 ID 或时间单独去重。重复完整记录跳过，不覆盖。示例 14 条，扣费 ¥0.46、退款 ¥0.10，净成本 ¥0.36。静态映射支持 `bana=ID列表`。
 

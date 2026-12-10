@@ -149,7 +149,7 @@ export function importCompleted(result: ImportResult, report?: BillingReport): J
     importStatus: {
       text: result.channel === 'tyy'
         ? `TYY ${result.billingPeriod}：已替换 ${result.replaced} 笔旧记录，导入 ${result.inserted} 笔 CSV 记录，保留全部源数据行。`
-        : `${result.channel.toUpperCase()}：共 ${result.records} 笔，已导入 ${result.inserted} 笔 · 跳过 ${result.skipped} 笔重复记录。`,
+        : `${result.channel.toUpperCase()}：共 ${result.records} 笔，已导入 ${result.inserted} 笔 · 跳过 ${result.skipped} 笔重复记录。${result.excluded ? ` Excluded ${result.excluded} non-consumption records (top-ups / adjustments).` : ''}`,
       colour: 'secondaryLabelColor',
     },
   } } };
@@ -159,14 +159,14 @@ export function importFailed(message: string): JSONActions {
   return { update: { ids: { ...controls(true), importStatus: { text: message, colour: 'systemRedColor' } } } };
 }
 
-export function csvPrepared(channel: Channel, file: string, records: number, periods: string[]): JSONActions {
+export function csvPrepared(channel: Channel, file: string, records: number, periods: string[], excluded = 0): JSONActions {
   return { variables: { import_ready_file: file }, update: { ids: {
     ...controls(true),
     importPeriod: {
       items: periods.length ? periods.map(value => ({ text: value, value })) : [{ text: '全部记录', value: 'all' }],
       selected: periods[0] ?? 'all',
     },
-    importStatus: { text: `${channel.toUpperCase()}：${basename(file)} · ${records} 笔记录。 ${channel === 'tyy' ? '请选择一个账期，导入将替换该账期的全部已有记录。' : '点击「导入」继续，已有记录将跳过。'}`, colour: 'secondaryLabelColor' },
+    importStatus: { text: `${channel.toUpperCase()}：${basename(file)} · ${records} 笔记录。${excluded ? ` Excluded ${excluded} non-consumption records (top-ups / adjustments).` : ''} ${channel === 'tyy' ? '请选择一个账期，导入将替换该账期的全部已有记录。' : '点击「导入」继续，已有记录将跳过。'}`, colour: 'secondaryLabelColor' },
   } } };
 }
 

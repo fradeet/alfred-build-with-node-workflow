@@ -94,7 +94,7 @@ bana = 21
 | XH | `billing-2026-12-10.csv` | `log_time`（时间单列唯一）；冲突跳过，不覆盖已有记录 |
 | TYY | `*-202612-账单详情（使用量明细）.csv` | 无记录去重；按所选 `billing_period` 整批替换 |
 
-先校验完整 UTF-8 CSV 的表头、字段数、日期、整数及金额精度，再在单个事务中分批写入。CSV 结构由 `csv-parse` 解析，各来源的字段由 Zod schema 校验和转换，金额始终保留为十进制字符串。数据库配置使用 Zod 校验，渠道映射使用按行语法和归属冲突校验；错误提示不包含凭据或账单原值。支持 BOM、引号内逗号／换行、`¥` / `￥` 前缀、列顺序变化。来源与表头不匹配时拒绝导入。TYY 必须包含下述 19 列，也支持原 40 列完整导出，额外列不入库；其他来源继续严格校验表头。JT 非消费／退款记录允许空 Token 和费用，保留为 NULL。JT、MYU、ME、XH、Bana 已有记录跳过、不覆盖；TYY 整账期替换；数据库写入失败整份回滚，同来源导入串行处理。
+先校验完整 UTF-8 CSV 的表头、字段数、日期、整数及金额精度，再在单个事务中分批写入。CSV 结构由 `csv-parse` 解析，各来源的字段由 Zod schema 校验和转换，金额始终保留为十进制字符串。数据库配置使用 Zod 校验，渠道映射使用按行语法和归属冲突校验；错误提示不包含凭据或账单原值。支持 BOM、引号内逗号／换行、`¥` / `￥` 前缀、列顺序变化。来源与表头不匹配时拒绝导入。TYY 必须包含下述 19 列，也支持原 40 列完整导出，额外列不入库；所有来源均按必要字段匹配表头，支持额外列和列顺序变化；重复表头或缺少必要字段仍会拒绝导入。JT 非消费／退款记录允许空 Token 和费用，保留为 NULL。JT、MYU、ME、XH、Bana 已有记录跳过、不覆盖；TYY 整账期替换；数据库写入失败整份回滚，同来源导入串行处理。
 
 导入账户另需对应账单表 INSERT 和 bigserial 序列 USAGE 权限；TYY 还需 SELECT、DELETE 权限。仅导入操作使用可写连接；导入已提交而刷新失败时，UI 保留成功提示、清空旧金额，并提示重新查询。
 
@@ -120,9 +120,9 @@ bana = 21
 
 ### Bana Excel 导入与统计
 
-首次由数据库所有者执行 [migrations/003-bana-billing.sql](migrations/003-bana-billing.sql)。新表 `bana_billing` 保存类型、变动金额、原因、请求日志 ID、时间五个业务字段，金额为 NUMERIC(20,6)。仅接受「消费」类型；充值等其他类型拒绝，避免误计成本。
+首次由数据库所有者执行 [migrations/003-bana-billing.sql](migrations/003-bana-billing.sql)。新表 `bana_billing` 保存类型、变动金额、原因、请求日志 ID、时间五个业务字段，金额为 NUMERIC(20,6)。仅将「消费」类型（含退款）写入账单表；已知的「充值」「其他」余额调整行排除，并在预览和导入结果显示 excluded 数量，避免将充值和赠送计入成本；未知类型仍拒绝导入。
 
-输入支持 `.xlsx` 的「余额明细」工作表，也支持同样五列表头的 UTF-8 CSV。Excel 表头必须包含且仅包含这五列，支持调整列顺序；读取原始数字值，不按显示格式四舍五入，不接受公式或错误单元格，不改写原工作簿。Bana 的 Excel 读取使用仓库现有的 vendored SheetJS 0.20.3，解析器及许可证随构建产物打包，运行时无需安装依赖。
+输入支持 `.xlsx` 的「余额明细」工作表，也支持同样五列表头的 UTF-8 CSV。Excel 表头必须包含这五个必要字段，支持调整列顺序及额外导出列（例如变动前、变动后、操作人）；额外列不入库，也不按其内容校验；读取原始数字值，不按显示格式四舍五入，不接受公式或错误单元格，不改写原工作簿。Bana 的 Excel 读取使用仓库现有的 vendored SheetJS 0.20.3，解析器及许可证随构建产物打包，运行时无需安装依赖。
 
 时间必须是带时区的 ISO 字符串（例如 `2026-12-10T11:33:27+08:00`），统一转换为上海本地 timestamp，保留至微秒；报表按转换后的日期归属。金额为人民币余额变动，负数扣费、正数退款，净成本 = 扣费绝对额 − 退款 = `-sum(amount)`。退款-only 日期允许负成本。
 
@@ -154,7 +154,7 @@ garage/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
 
 查询也支持 `--preset today|yesterday|last7days|month`，与显式起止日期互斥；`month` 为本月 1 日至今天。JSON 报告保留 `channels` 账单来源明细，新增 `upstreams`、`jtChannels`、`unmapped`、`revenueCny`、`costCny`、`mappedProfitCny` 和可为 null 的 `profitCny`。旧的三来源相加字段 `totalCny` 已移除，调用方应按收入／成本／毛利分别读取。
 
-导入 JSON 返回 `channel`、`records`、`inserted`、`skipped`；TYY 另外返回 `billingPeriod` 和 `replaced`，`records` 为所选账期行数，`skipped` 恒为 0。`billing inspect-csv` 无需数据库即可校验文件并返回 `billingPeriods`。失败退出码为 1，错误写 stderr，JSON 模式 stdout 不输出错误文本；`--output-format ui` 输出 Alfred JSON Actions。UI 适配器 `scripts/ui.mjs` 转交成功／失败动作并正常退出供 Alfred 恢复控件，业务 CLI 崩溃或超过 45 秒也会返回可恢复的错误状态。
+导入 JSON 返回 `channel`、`records`、`inserted`、`skipped`；Bana 若存在非消费记录，另外返回 `excluded`，不混入重复跳过数，`records` 仅表示符合导入口径的记录数；TYY 另外返回 `billingPeriod` 和 `replaced`，`records` 为所选账期行数，`skipped` 恒为 0。`billing inspect-csv` 无需数据库即可校验文件并返回 `billingPeriods`。失败退出码为 1，错误写 stderr，JSON 模式 stdout 不输出错误文本；`--output-format ui` 输出 Alfred JSON Actions。UI 适配器 `scripts/ui.mjs` 转交成功／失败动作并正常退出供 Alfred 恢复控件，业务 CLI 崩溃或超过 45 秒也会返回可恢复的错误状态。
 
 ## 验证记录
 
@@ -193,3 +193,5 @@ garage/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
   --env-file garage/jtokener-manager/.env \
   billing import --channel bana --file "/path/to/balance-logs.xlsx" --output-format json
 ```
+
+Bana 完整导出兼容：新增的「变动前、变动后、操作人」列会忽略；已知充值和余额调整单独报告排除数量。示例 `balance-logs-2026-12-10 (1).xlsx` 共 213 行，其中 211 行消费／退款、2 行非消费，消费 ¥7.72、退款 ¥0.58，净成本 ¥7.14。

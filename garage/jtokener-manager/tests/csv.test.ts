@@ -156,3 +156,14 @@ test('XH normalizes slash dates and signed lightning amounts while retaining ori
     { '类型': 'unfreeze', '金额': '-⚡1' }, { '类型': 'unknown' },
   ]) assert.throws(() => parseBillingCsv('xh', csvText('xh', [csvRecord('xh', overrides)])), /CSV record 1/);
 });
+
+test('all CSV sources accept additional reordered fields but still require every expected column', () => {
+  for (const channel of ['jt','myu','me','tyy','xh','bana'] as const) {
+    const row=csvRecord(channel);
+    const extended={ ...row, 'additional export field':'ignored, value' };
+    const headers=Object.keys(extended).reverse();
+    assert.deepEqual(parseBillingCsv(channel,csvText(channel,[extended],headers)),parseBillingCsv(channel,csvText(channel,[row])));
+    assert.throws(()=>parseBillingCsv(channel,csvText(channel,[extended],headers.slice(0,-1))),/headers do not match/);
+    assert.throws(()=>parseBillingCsv(channel,csvText(channel,[extended],[...headers,headers.at(-1)!])),/headers do not match/);
+  }
+});

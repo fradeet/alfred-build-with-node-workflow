@@ -519,7 +519,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
     });
     await t.test('Bana Excel imports paired refunds, skips identical records and runs the real native dialog callback', async () => {
       const file = join(directory, 'Bana balance.xlsx');
-      await cp(new URL('./fixtures/bana-balance.xlsx', import.meta.url), file);
+      await cp(new URL('./fixtures/bana-extra-columns.xlsx', import.meta.url), file);
       const definition = JSON.parse(await readFile(join(packaged, 'ui.json'), 'utf8'));
       const components = new Map<string, any>();
       function walk(value: any): void {
@@ -539,17 +539,19 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       values['{var:import_ready_file}'] = preview.variables.import_ready_file;
       values['{value:importPeriod.selected.value}'] = preview.update.ids.importPeriod.selected;
       assert.equal(values['{value:importPeriod.selected.value}'],'all');
+      assert.match(preview.update.ids.importStatus.text,/Excluded 2 non-consumption records/);
       const submit = components.get('importConfirmButton').events[0].action.find((a: any)=>a.type==='script');
       const actualArgs = submit.args.map((arg: string)=>values[arg]??arg);
       const importEnv = { ...env, JTM_DB_USERNAME:'billing_importer' };
       const result=JSON.parse((await execute(uiCli,actualArgs,{env:importEnv,cwd:directory})).stdout);
       assert.match(result.update.ids.importStatus.text,/已导入 3 笔/);
+      assert.match(result.update.ids.importStatus.text,/Excluded 2 non-consumption records/);
       assert.equal(result.update.ids.reportRows.data.src.find((r:any)=>r.uid==='bana')['cost.text'],'¥0.03');
       const summary=await queryBilling(readerUrl,{start:'2026-12-26',end:'2026-12-26'});
       assert.deepEqual(summary.channels.find(r=>r.channel==='bana'),{
         channel:'bana',records:'3',refundRecords:'1',consumedCny:'0.130000',refundedCny:'0.100000',netCny:'0.030000',credits:null,
       });
-      assert.equal((await importBillingCsv(writerUrl,'bana',file)).inserted,0);
+      assert.deepEqual(await importBillingCsv(writerUrl,'bana',file),{channel:'bana',records:3,inserted:0,skipped:3,excluded:2});
       assert.equal((await admin!.query("SELECT count(*) FROM bana_billing WHERE request_id='same-request'")).rows[0].count,'2');
       await admin!.query("INSERT INTO jt_billing (log_time,type,channel,cost) VALUES ('2026-12-26 12:00:00','消耗','#89 Bana',1)");
       const mapped=await run(['billing','summary','--start','2026-12-26','--end','2026-12-26','--channel-mappings','bana=89']);

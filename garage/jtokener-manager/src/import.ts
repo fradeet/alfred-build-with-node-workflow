@@ -10,6 +10,7 @@ export interface ImportResult {
   records: number;
   inserted: number;
   skipped: number;
+  excluded?: number;
   billingPeriod?: string;
   replaced?: number;
 }
@@ -87,6 +88,7 @@ export async function importBillingCsv(databaseUrl: string, channel: Channel, fi
       return inserted;
     });
     return { channel, records: parsed.rows.length, inserted, skipped: parsed.rows.length - inserted,
+      ...(parsed.channel === 'bana' && parsed.excluded ? { excluded: parsed.excluded } : {}),
       ...(period ? { billingPeriod: period, replaced } : {}) };
   } finally { await db.destroy(); }
 }

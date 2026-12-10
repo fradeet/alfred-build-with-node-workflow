@@ -20,7 +20,7 @@ export type ParsedBillingCsv =
   | { channel: 'me'; rows: z.infer<typeof meCsvRowSchema>[] }
   | { channel: 'tyy'; rows: z.infer<typeof tyyCsvRowSchema>[] }
   | { channel: 'xh'; rows: z.infer<typeof xhCsvRowSchema>[] }
-  | { channel: 'bana'; rows: z.infer<typeof banaCsvRowSchema>[] };
+  | { channel: 'bana'; rows: z.infer<typeof banaCsvRowSchema>[]; excluded?: number };
 
 export function parseBillingCsv(channel: Channel, text: string): ParsedBillingCsv {
   let records: unknown[];
@@ -42,17 +42,25 @@ export function parseBillingCsv(channel: Channel, text: string): ParsedBillingCs
 export function parseBillingRecords(channel: Channel, records: unknown[], format = 'CSV'): ParsedBillingCsv {
   if (!records.length) throw new InputError(`The ${format} contains no billing records.`);
 
-  const mapRows = <T>(schema: z.ZodType<T>): T[] => records.map((row, index) => {
+  let excluded = 0;
+  const mapRows = <T>(schema: z.ZodType<T>): T[] => records.flatMap((row, index) => {
+    if (channel === 'bana' && row && typeof row === 'object' && '类型' in row && ['充值', '其他'].includes(String(row['类型']))) {
+      excluded += 1;
+      return [];
+    }
     const result = schema.safeParse(row);
     if (!result.success) {
       const issue = result.error.issues[0]!;
       // Schema messages contain expectations only, never the billing values.
       throw new InputError(`${format} record ${index + 1}: ${issue.path.join('.')} ${issue.message}.`);
     }
-    return result.data;
+    return [result.data];
   });
 
-  if (channel === 'bana') return { channel, rows: mapRows(banaCsvRowSchema) };
+  if (channel === 'bana') {
+    const rows = mapRows(banaCsvRowSchema);
+    return { channel, rows, ...(excluded ? { excluded } : {}) };
+  }
   if (channel === 'xh') return { channel, rows: mapRows(xhCsvRowSchema) };
   if (channel === 'tyy') return { channel, rows: mapRows(tyyCsvRowSchema) };
   if (channel === 'jt') return { channel, rows: mapRows(jtCsvRowSchema) };
@@ -70,7 +78,7 @@ export async function readBillingCsv(channel: Channel, file: string): Promise<Pa
 export function validateBillingHeaders(channel: Channel, headers: string[], format = 'CSV'): string[] {
   const names = headers.map(value => value.trim());
   const expected: readonly string[] = csvHeaders[channel];
-  if ((channel !== 'tyy' && names.length !== expected.length) || new Set(names).size !== names.length || !expected.every(name => names.includes(name))) {
+  if (new Set(names).size !== names.length || !expected.every(name => names.includes(name))) {
     throw new InputError(`${format} headers do not match the selected ${channel.toUpperCase()} channel.`);
   }
   return names;
