@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { dateRange, presetRange } from '../src/dates.ts';
-import { formatCny } from '../src/money.ts';
+import { formatCny, formatMultiplier } from '../src/money.ts';
 import { loadDatabaseUrl } from '../src/config.ts';
 
 const execute = promisify(execFile);
@@ -143,4 +143,18 @@ test('built CLI handles help and rejects invalid commands with the correct outpu
       return true;
     });
   }
+});
+
+
+test('multipliers divide original amounts with exact rounding and handle zero cost', () => {
+  assert.equal(formatMultiplier('3', '2'), '1.50×');
+  assert.equal(formatMultiplier('1', '3'), '0.33×');
+  assert.equal(formatMultiplier('2.01', '2'), '1.01×');
+  assert.equal(formatMultiplier('-2.01', '2'), '-1.01×');
+  assert.equal(formatMultiplier('2.01', '-2'), '-1.01×');
+  assert.equal(formatMultiplier('-2.01', '-2'), '1.01×');
+  assert.equal(formatMultiplier('0', '2'), '0.00×');
+  assert.equal(formatMultiplier('1', '0.000000'), '—');
+  assert.equal(formatMultiplier('9007199254740993', '900719925474099300'), '0.01×');
+  assert.equal(formatMultiplier('0.000201', '0.000200'), '1.01×');
 });

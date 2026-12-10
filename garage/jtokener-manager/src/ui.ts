@@ -127,6 +127,8 @@ const totals = {
       constraints: { grid: { row: 0, col, colweight: 1 } },
       components: [label(title, { colour: 'secondaryLabelColor', font: { size: 12 } }),
         label('—', { id, selectable: true, font: { size: 24, weight: 'bold', monospaced: 'digits' } }),
+        ...(id === 'profitAmount' ? [label('倍率 —', { id: 'profitMultiplier', colour: 'secondaryLabelColor', font: { size: 11 },
+          tooltip: '倍率 = 净收入 ÷ 净成本；净成本为零或渠道未完整映射时不计算。' })] : []),
         label('—', { id: `${id}Hint`, colour: 'secondaryLabelColor', font: { size: 11 }, linebreak: 'wordwrap' })],
     })),
 } as const satisfies ViewFor<'flex'>;
@@ -149,7 +151,12 @@ const reportTable = {
               constraints: { grid: { row: 0, col, colweight: col === 0 ? 1 : 0.6 } },
             })),
           },
-          { ...label('', { id: 'records', colour: 'secondaryLabelColor', font: { size: 11 } }), constraints: { region: 'bottom' } },
+          { type: 'view', layout: 'flex', rows: 1, cols: 4, spacing: 10, constraints: { region: 'bottom' }, components: [
+            { ...label('', { id: 'records', colour: 'secondaryLabelColor', font: { size: 11 } }),
+              constraints: { grid: { row: 0, col: 0, colspan: 3, colweight: 1 } } },
+            { ...label('倍率 —', { id: 'multiplier', colour: 'secondaryLabelColor', textalign: 'right', font: { size: 11, monospaced: 'digits' } }),
+              constraints: { grid: { row: 0, col: 3, colweight: 0.6 } } },
+          ] },
         ],
       } },
     },

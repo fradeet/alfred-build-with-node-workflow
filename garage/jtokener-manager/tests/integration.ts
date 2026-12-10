@@ -138,6 +138,8 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       for (const row of empty.channels) assert.equal(row.records, '0');
       const emptyUI = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);
       assert.equal(emptyUI.update.ids.profitAmount.text, '—');
+      assert.equal(emptyUI.update.ids.profitMultiplier.text, '倍率 —');
+      assert.ok(emptyUI.update.ids.reportRows.data.src.every((row: any) => row['multiplier.text'] === '倍率 —'));
       assert.equal(emptyUI.update.ids.reportRows.data.src.find((row: any) => row.uid === 'myu')['revenue.text'], '无记录');
       assert.equal(emptyUI.update.ids.reportRows.data.src.find((row: any) => row.uid === 'myu')['cost.text'], '无记录');
       assert.equal(emptyUI.update.ids.reportRows.data.src.find((row: any) => row.uid === 'myu')['profit.text'], '—');
@@ -498,6 +500,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       const uiResult = await run(['billing','summary','--start','2026-12-21','--end','2026-12-21','--channel-mappings','xh=88','--output-format','ui']);
       assert.equal(uiResult.update.ids.reportRows.data.src.find((row: any) => row.uid === 'xh')['cost.text'], '¥4.33');
       assert.equal(uiResult.update.ids.reportRows.data.src.find((row: any) => row.uid === 'xh')['profit.text'], '¥5.67');
+      assert.equal(uiResult.update.ids.reportRows.data.src.find((row: any) => row.uid === 'xh')['multiplier.text'], '倍率 2.31×');
     });
     await t.test('XH unfreeze-only dates have records and zero cost; pending migration does not break old reports', async () => {
       const file = join(directory, 'XH unfreeze.csv');

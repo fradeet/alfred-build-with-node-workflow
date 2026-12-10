@@ -13,6 +13,23 @@ export function formatDecimal(value: string, places = 2): string {
 
 export function formatCny(value: string): string { return `¥${formatDecimal(value)}`; }
 
+// Divide the original decimal amounts, then round the multiplier to two places.
+export function formatMultiplier(revenue: string, cost: string): string {
+  const parse = (value: string) => {
+    const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
+    if (!match) throw new Error('Invalid decimal amount.');
+    return { negative: !!match[1], units: BigInt(match[2]! + (match[3] ?? '')), places: (match[3] ?? '').length };
+  };
+  const left = parse(revenue);
+  const right = parse(cost);
+  if (right.units === 0n) return '—';
+  const numerator = left.units * 10n ** BigInt(right.places + 2);
+  const denominator = right.units * 10n ** BigInt(left.places);
+  const rounded = (2n * numerator + denominator) / (2n * denominator);
+  const sign = left.negative !== right.negative && rounded !== 0n ? '-' : '';
+  return `${formatDecimal(`${sign}${rounded / 100n}.${(rounded % 100n).toString().padStart(2, '0')}`)}×`;
+}
+
 // Exact addition for already aggregated PostgreSQL NUMERIC values.
 export function sumDecimals(values: readonly string[]): string {
   const places = Math.max(0, ...values.map(value => (value.split('.')[1] ?? '').length));

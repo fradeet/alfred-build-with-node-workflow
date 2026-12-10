@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 import type { Channel } from './billing.ts';
 import type { ComponentUpdate, JSONActions } from 'alfred-ui-types/schema';
 import { type BillingReport } from './billing.ts';
-import { formatCny, formatDecimal } from './money.ts';
+import { formatCny, formatDecimal, formatMultiplier } from './money.ts';
 import type { ImportResult } from './import.ts';
 import { presets, type Preset } from './dates.ts';
 import { channelKey } from './mappings.ts';
@@ -29,9 +29,9 @@ function withReportRows(ids: Record<string, ComponentUpdate>): Record<string, Co
     if (typeof name?.colour === 'string') row['name.colour'] = name.colour;
     else row['name.colour'] = 'labelColor';
     delete ids[`${channel}_name`];
-    for (const field of ['revenue', 'cost', 'profit', 'records']) {
+    for (const field of ['revenue', 'cost', 'profit', 'records', 'multiplier']) {
       const update = ids[`${channel}_${field}`];
-      row[`${field}.text`] = typeof update?.text === 'string' ? update.text : '—';
+      row[`${field}.text`] = typeof update?.text === 'string' ? update.text : field === 'multiplier' ? '倍率 —' : '—';
       row[`${field}.tooltip`] = typeof update?.tooltip === 'string' ? update.tooltip : '';
       delete ids[`${channel}_${field}`];
     }
@@ -44,6 +44,7 @@ function clearedAmounts(enabled = false): Record<string, ComponentUpdate> {
   const ids: Record<string, ComponentUpdate> = {
     totalAmount: { text: '—', tooltip: '' }, costAmount: { text: '—', tooltip: '' },
     profitAmount: { text: '—', tooltip: '' },
+    profitMultiplier: { text: '倍率 —', tooltip: '倍率 = 净收入 ÷ 净成本；净成本为零时不计算。' },
     totalAmountHint: { text: '所选日期范围内的 JT 净收入' },
     costAmountHint: { text: '已导入 MYU + ME + TYY + XH 成本' },
     profitAmountHint: { text: '查询后计算毛利' },
@@ -53,7 +54,7 @@ function clearedAmounts(enabled = false): Record<string, ComponentUpdate> {
     meCredits: { text: 'ME：1 积分 = ¥0.0099，退款状态不影响成本。' },
   };
   for (const channel of ['myu', 'me', 'tyy', 'xh', 'unmapped']) {
-    for (const field of ['revenue', 'cost', 'profit', 'records']) ids[`${channel}_${field}`] = { text: '—', tooltip: '' };
+    for (const field of ['revenue', 'cost', 'profit', 'records', 'multiplier']) ids[`${channel}_${field}`] = { text: field === 'multiplier' ? '倍率 —' : '—', tooltip: '' };
   }
   return withReportRows(ids);
 }
@@ -80,6 +81,7 @@ export function reportSucceeded(report: BillingReport) {
     startDate: { enabled: true, text: report.range.start }, endDate: { enabled: true, text: report.range.end },
     resultRange: { text: `${report.range.start} → ${report.range.end} · 人民币 · 上海时区` },
     totalAmount: money(report.revenueCny), costAmount: money(report.costCny),
+    profitMultiplier: { text: `倍率 ${report.profitCny === null || records === 0n ? '—' : formatMultiplier(report.revenueCny, report.costCny)}` },
     profitAmount: report.profitCny === null || records === 0n ? { text: '—', tooltip: records === 0n ? '此日期范围内没有账单记录。' : '请为此日期范围内的所有 JT 渠道配置映射，以计算整体毛利。' } : money(report.profitCny),
     totalAmountHint: { text: `${report.channels.find(row => row.channel === 'jt')!.records} 笔 JT 记录` },
     costAmountHint: { text: '已导入 MYU + ME + TYY + XH 成本' },
@@ -99,6 +101,10 @@ export function reportSucceeded(report: BillingReport) {
     },
   };
   for (const upstream of report.upstreams) {
+    ids[`${upstream.upstream}_multiplier`] = {
+      text: `倍率 ${formatMultiplier(upstream.revenueCny, upstream.costCny)}`,
+      tooltip: '倍率 = JT 净收入 ÷ 净成本；按原始金额计算，四舍五入至两位小数。',
+    };
     ids[`${upstream.upstream}_records`] = {
       text: `${upstream.jtChannels.length} 个 JT 渠道 · 收入 ${upstream.revenueRecords} 笔 / 成本 ${upstream.costRecords} 笔`,
       tooltip: upstream.jtChannels.map(channelName).join('\n'),
