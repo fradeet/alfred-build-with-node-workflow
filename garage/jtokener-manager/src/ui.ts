@@ -150,10 +150,11 @@ const reportTable = {
             })),
           },
           { type: 'view', layout: 'border', spacing: 10, constraints: { region: 'bottom' }, components: [
-            { ...label('', { id: 'records', colour: 'secondaryLabelColor', font: { size: 11 } }),
+            { ...label('', { id: 'records', colour: 'secondaryLabelColor', font: { size: 11 }, linebreak: 'truncatetail' }),
               constraints: { region: 'centre' } },
             { ...label('倍率 —', { id: 'multiplier', colour: 'secondaryLabelColor', textalign: 'right', font: { size: 11, monospaced: 'digits' } }),
-              constraints: { region: 'right' } },
+              // Reserve width before async data replaces the short placeholder.
+              constraints: { region: 'right', size: { width: 120 } } },
           ] },
         ],
       } },
