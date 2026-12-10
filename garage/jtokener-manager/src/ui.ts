@@ -60,23 +60,23 @@ const importControls = {
   ],
 } as const satisfies ViewFor<'inline'>;
 const dateControls = {
-  type: 'view', layout: 'inline', spacing: 6, constraints: leftAligned,
+  type: 'view', layout: 'border', spacing: 8,
   components: [
-    label('开始'),
-    {
-      id: 'startDate', type: 'textfield', placeholder: 'YYYY-MM-DD', focus: true,
-      constraints: { size: { width: 140 } }, accessibility: { label: '开始日期' },
-      events: [{ triggers: 'actioned', action: queryActions() }],
-    },
-    label('结束'),
-    {
-      id: 'endDate', type: 'textfield', placeholder: 'YYYY-MM-DD',
-      constraints: { size: { width: 140 } }, accessibility: { label: '结束日期（含当天）' },
-      events: [{ triggers: 'actioned', action: queryActions() }],
-    },
-    { id: 'queryButton', type: 'button', text: '查询', shortcut: '⌘R', events: [{ triggers: 'actioned', action: queryActions() }] },
+    { type: 'view', layout: 'form', spacing: 6, constraints: { region: 'centre' }, components: [
+      label('开始', { constraints: { position: 'right' } }),
+      { id: 'startDate', type: 'textfield', placeholder: 'YYYY-MM-DD', focus: true,
+        constraints: { size: { width: 140 } }, accessibility: { label: '开始日期' },
+        events: [{ triggers: 'actioned', action: queryActions() }] },
+      label('结束', { constraints: { position: 'right' } }),
+      { id: 'endDate', type: 'textfield', placeholder: 'YYYY-MM-DD',
+        constraints: { size: { width: 140 } }, accessibility: { label: '结束日期（含当天）' },
+        events: [{ triggers: 'actioned', action: queryActions() }] },
+    ] },
+    { id: 'queryButton', type: 'button', text: '查询', shortcut: '⌘R',
+      constraints: { region: 'right', position: 'bottomright' },
+      events: [{ triggers: 'actioned', action: queryActions() }] },
   ],
-} as const satisfies ViewFor<'inline'>;
+} as const satisfies ViewFor<'border'>;
 const presetButtons = {
   type: 'view', layout: 'inline', spacing: 8, constraints: leftAligned,
   components: ([['today', '今天'], ['yesterday', '昨天'], ['last7days', '近 7 天'], ['month', '本月']] as const)
@@ -108,6 +108,8 @@ const mappingControls = {
   ],
 } as const satisfies ViewFor<'border'>;
 
+// Reserve metadata columns independently of their current text length.
+const metadataWidths = [0, 44, 44, 80] as const;
 const tableHeadings = ['上游', 'JT 净收入', '净成本', '毛利'];
 // Share the column layout so headings and amounts stay aligned.
 const reportColumns = { type: 'view', layout: 'grid', rows: 1, cols: 4, spacing: 10 } as const;
@@ -115,23 +117,32 @@ const tableHeader = {
   ...reportColumns, padding: 8,
   components: tableHeadings.map((text, col) => label(text, {
     font: { size: 12, weight: 'semibold' }, colour: 'secondaryLabelColor', textalign: col === 0 ? 'left' : 'right',
+    constraints: { insets: { right: col === 0 ? 0 : metadataWidths[col]! + 6 } },
   })),
 } as const satisfies ViewFor<'grid'>;
 
 const totals = {
-  type: 'view', layout: 'grid', rows: 1, cols: 3, spacing: 16, padding: 16, cornerradius: 10,
+  type: 'view', layout: 'grid', rows: 1, cols: 3, spacing: 12, padding: 12, cornerradius: 10,
   background: { light: '#00000008', dark: '#ffffff0d' },
   components: ([['JT 净收入', 'totalAmount'], ['已导入净成本', 'costAmount'], ['整体毛利', 'profitAmount']] as const)
     .map(([title, id]) => ({
-      type: 'view', layout: 'inline', direction: 'vertical', spacing: 6,
+      type: 'view', layout: 'inline', direction: 'vertical', spacing: 8,
       components: [label(title, { colour: 'secondaryLabelColor', font: { size: 12 } }),
-        label('—', { id, selectable: true, font: { size: 24, weight: 'bold', monospaced: 'digits' } }),
-        ...(id === 'profitAmount' ? [label('倍率 —', { id: 'profitMultiplier', colour: 'secondaryLabelColor', font: { size: 11 },
-          tooltip: '倍率 = 净收入 ÷ 净成本；净成本为零或渠道未完整映射时不计算。' })] : []),
-        label('—', { id: `${id}Hint`, colour: 'secondaryLabelColor', font: { size: 11 }, linebreak: 'wordwrap' })],
+        { type: 'view', layout: 'border', spacing: 6, constraints: { size: { height: 30 } }, components: [
+          { ...label('—', { id, selectable: true, font: { size: 22, weight: 'bold', monospaced: 'digits' } }),
+            constraints: { region: 'centre', position: 'bottomleft', stretch: 'horizontal' } },
+          ...(id === 'totalAmount' ? [{ ...label('—', { id: 'totalAmountHint', colour: 'secondaryLabelColor', font: { size: 11 } }),
+            constraints: { region: 'right', position: 'bottomleft', stretch: 'horizontal', size: { width: 36 } } } as const] : []),
+        ] },
+      ],
     })),
 } as const satisfies ViewFor<'grid'>;
 
+// Numeric cells fill their grid slot. Metadata has a stable width, so amounts
+// and multiplier labels align across rows even when their text lengths differ.
+const rowFields = [
+  ['name', 'records'], ['revenue', 'revenueRecords'], ['cost', 'costRecords'], ['profit', 'multiplier'],
+] as const;
 const reportTable = {
   id: 'reportPanel', type: 'view', layout: 'border',
   components: [
@@ -140,23 +151,24 @@ const reportTable = {
       id: 'reportRows', type: 'dataview', constraints: { region: 'centre' },
       placeholder: '查询后显示收入与成本', behaviour: { selection: { allowempty: true } },
       data: { src: [] },
-      cell: { height: 56, root: {
-        type: 'view', layout: 'border', padding: 8, spacing: 4,
-        components: [
-          { ...reportColumns, constraints: { region: 'centre' },
-            components: ['name', 'revenue', 'cost', 'profit'].map((field, col) => label('—', {
-              id: field, textalign: col === 0 ? 'left' : 'right',
-              font: { size: 15, weight: field === 'name' || field === 'profit' ? 'semibold' : 'regular', monospaced: 'digits' },
-            })),
-          },
-          { type: 'view', layout: 'border', spacing: 10, constraints: { region: 'bottom' }, components: [
-            { ...label('', { id: 'records', colour: 'secondaryLabelColor', font: { size: 11 }, linebreak: 'truncatetail' }),
-              constraints: { region: 'centre' } },
-            { ...label('倍率 —', { id: 'multiplier', colour: 'secondaryLabelColor', textalign: 'right', font: { size: 11, monospaced: 'digits' } }),
-              // Reserve width before async data replaces the short placeholder.
-              constraints: { region: 'right', size: { width: 120 } } },
-          ] },
-        ],
+      cell: { height: 44, root: {
+        ...reportColumns, padding: 8,
+        components: rowFields.map(([field, hint], col) => (col === 0 ? {
+          type: 'view', layout: 'inline', spacing: 6, constraints: { position: 'bottomleft' },
+          components: [
+            label('—', { id: field, constraints: { position: 'bottomleft' }, font: { size: 15, weight: 'semibold' } }),
+            label('', { id: hint, colour: 'secondaryLabelColor', font: { size: 11 }, constraints: { position: 'bottomleft' } }),
+          ],
+        } as const : {
+          type: 'view', layout: 'border', spacing: 6,
+          components: [
+            { ...label('—', { id: field, textalign: 'right',
+              font: { size: 15, weight: field === 'profit' ? 'semibold' : 'regular', monospaced: 'digits' } }),
+              constraints: { region: 'centre', position: 'bottomright', stretch: 'horizontal' } },
+            { ...label('', { id: hint, colour: 'secondaryLabelColor', textalign: 'left', font: { size: 11, monospaced: 'digits' } }),
+              constraints: { region: 'right', position: 'bottomleft', stretch: 'horizontal', size: { width: metadataWidths[col]! } } },
+          ],
+        } as const)),
       } },
     },
   ],
@@ -166,11 +178,15 @@ const reportPage = {
   id: 'reportPage', type: 'view', layout: 'border', spacing: 12,
   components: [
     { type: 'view', layout: 'inline', direction: 'vertical', spacing: 12, constraints: { region: 'top' }, components: [
-      { type: 'view', layout: 'inline', direction: 'vertical', spacing: 6,
-        components: [dateControls, presetButtons,
-          label('加载中…', { id: 'resultRange', colour: 'secondaryLabelColor', font: { size: 11 } })] },
-      totals,
-      label('加载中…', { id: 'status', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
+      { type: 'view', layout: 'border', spacing: 20, components: [
+        { type: 'view', layout: 'inline', direction: 'vertical', spacing: 8,
+          constraints: { region: 'left', position: 'topleft' }, components: [dateControls, presetButtons] },
+        { ...totals, constraints: { region: 'centre' } },
+      ] },
+      { type: 'view', layout: 'stack', components: [
+        label('加载中…', { id: 'resultRange', colour: 'secondaryLabelColor', font: { size: 11 } }),
+        label('', { id: 'status', hidden: true, colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
+      ] },
     ] },
     { ...reportTable, constraints: { region: 'centre' } },
     { type: 'view', layout: 'border', constraints: { region: 'bottom' }, components: [

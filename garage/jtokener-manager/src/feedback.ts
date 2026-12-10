@@ -31,7 +31,7 @@ function withReportRows(ids: Record<string, ComponentUpdate>): Record<string, Co
     if (typeof name?.colour === 'string') row['name.colour'] = name.colour;
     else row['name.colour'] = 'labelColor';
     delete ids[`${channel}_name`];
-    for (const field of ['revenue', 'cost', 'profit', 'records', 'multiplier']) {
+    for (const field of ['revenue', 'cost', 'profit', 'records', 'revenueRecords', 'costRecords', 'multiplier']) {
       const update = ids[`${channel}_${field}`];
       row[`${field}.text`] = typeof update?.text === 'string' ? update.text : field === 'multiplier' ? '倍率 —' : '—';
       row[`${field}.tooltip`] = typeof update?.tooltip === 'string' ? update.tooltip : '';
@@ -46,23 +46,20 @@ function clearedAmounts(enabled = false): Record<string, ComponentUpdate> {
   const ids: Record<string, ComponentUpdate> = {
     totalAmount: { text: '—', tooltip: '' }, costAmount: { text: '—', tooltip: '' },
     profitAmount: { text: '—', tooltip: '' },
-    profitMultiplier: { text: '倍率 —', tooltip: '倍率 = 净收入 ÷ 净成本；净成本为零时不计算。' },
-    totalAmountHint: { text: '所选日期范围内的 JT 净收入' },
-    costAmountHint: { text: '已导入 MYU + ME + TYY + XH + BANA 成本' },
-    profitAmountHint: { text: '查询后计算毛利' },
+    totalAmountHint: { text: '—' },
     unmapped_name: { colour: 'secondaryLabelColor' },
     mappedProfit: { text: '已映射毛利：—' },
     mappingChannel: { enabled, data: { src: [] } },
     meCredits: { text: 'ME：1 积分 = ¥0.0099，退款状态不影响成本。' },
   };
   for (const channel of ['myu', 'me', 'tyy', 'xh', 'bana', 'unmapped']) {
-    for (const field of ['revenue', 'cost', 'profit', 'records', 'multiplier']) ids[`${channel}_${field}`] = { text: field === 'multiplier' ? '倍率 —' : '—', tooltip: '' };
+    for (const field of ['revenue', 'cost', 'profit', 'records', 'revenueRecords', 'costRecords', 'multiplier']) ids[`${channel}_${field}`] = { text: field === 'multiplier' ? '倍率 —' : '—', tooltip: '' };
   }
   return withReportRows(ids);
 }
 
 export function loading(preset?: Preset): JSONActions {
-  return { update: { ids: {
+  return { update: { relayout: true, ids: {
     ...controls(false), ...clearedAmounts(),
     // Keep native button styling stable during its action/press animation.
     // Selection is drawn by the surrounding view instead.
@@ -70,8 +67,8 @@ export function loading(preset?: Preset): JSONActions {
       background: value === preset ? { light: '#007aff20', dark: '#0a84ff38' } : null,
     }])),
     queryButton: { enabled: false, text: '查询中…' },
-    resultRange: { text: '正在加载所选日期范围…' },
-    status: { text: '正在查询收入与上游成本…', colour: 'secondaryLabelColor' },
+    resultRange: { hidden: false, text: '正在加载所选日期范围…' },
+    status: { hidden: true, text: '', colour: 'secondaryLabelColor' },
   } } };
 }
 
@@ -81,16 +78,10 @@ export function reportSucceeded(report: BillingReport) {
   const ids: Record<string, ComponentUpdate> = {
     ...controls(true),
     startDate: { enabled: true, text: report.range.start }, endDate: { enabled: true, text: report.range.end },
-    resultRange: { text: `${report.range.start} → ${report.range.end} · 人民币 · 上海时区` },
+    resultRange: { hidden: records === 0n, text: `${report.range.start} → ${report.range.end} · 人民币 · 上海时区` },
     totalAmount: money(report.revenueCny), costAmount: money(report.costCny),
-    profitMultiplier: { text: `倍率 ${report.profitCny === null || records === 0n ? '—' : formatMultiplier(report.revenueCny, report.costCny)}` },
     profitAmount: report.profitCny === null || records === 0n ? { text: '—', tooltip: records === 0n ? '此日期范围内没有账单记录。' : '请为此日期范围内的所有 JT 渠道配置映射，以计算整体毛利。' } : money(report.profitCny),
-    totalAmountHint: { text: `${report.channels.find(row => row.channel === 'jt')!.records} 笔 JT 记录` },
-    costAmountHint: { text: '已导入 MYU + ME + TYY + XH + BANA 成本' },
-    profitAmountHint: {
-      text: records === 0n ? '所选范围内没有记录' : report.profitCny === null
-        ? `已映射毛利：${formatCny(report.mappedProfitCny)} · 部分结果` : 'JT 收入 − 已导入成本',
-    },
+    totalAmountHint: { text: `${report.channels.find(row => row.channel === 'jt')!.records} 笔` },
     unmapped_name: { colour: report.unmapped.channelCount ? 'systemOrangeColor' : 'secondaryLabelColor' },
     mappedProfit: { text: `已映射毛利：${formatCny(report.mappedProfitCny)}${report.profitCny === null ? ' · 收入仅含已映射部分，成本包含全部已导入上游成本。' : ''}` },
     mappingChannel: {
@@ -108,32 +99,31 @@ export function reportSucceeded(report: BillingReport) {
       tooltip: '倍率 = JT 净收入 ÷ 净成本；按原始金额计算，四舍五入至两位小数。',
     };
     ids[`${upstream.upstream}_records`] = {
-      text: `${upstream.jtChannels.length} 个 JT 渠道 · 收入 ${upstream.revenueRecords} 笔 / 成本 ${upstream.costRecords} 笔`,
+      text: `${upstream.jtChannels.length} 渠道`,
       tooltip: upstream.jtChannels.map(channelName).join('\n'),
     };
+    ids[`${upstream.upstream}_revenueRecords`] = { text: `${upstream.revenueRecords} 笔` };
+    ids[`${upstream.upstream}_costRecords`] = { text: `${upstream.costRecords} 笔` };
     ids[`${upstream.upstream}_revenue`] = upstream.revenueRecords === '0' ? { text: '无记录', tooltip: '' } : money(upstream.revenueCny);
     ids[`${upstream.upstream}_cost`] = upstream.costRecords === '0' ? { text: '无记录', tooltip: '' } : money(upstream.costCny);
     ids[`${upstream.upstream}_profit`] = upstream.revenueRecords === '0' && upstream.costRecords === '0' ? { text: '—', tooltip: '' } : money(upstream.profitCny);
   }
-  ids.unmapped_records = { text: `${report.unmapped.channelCount} 个 JT 渠道 · ${report.unmapped.records} 笔记录` };
+  ids.unmapped_records = { text: `${report.unmapped.channelCount} 渠道` };
+  ids.unmapped_revenueRecords = { text: `${report.unmapped.records} 笔` };
+  ids.unmapped_costRecords = { text: '' };
   ids.unmapped_revenue = report.unmapped.records === '0' ? { text: '无记录', tooltip: '' } : money(report.unmapped.revenueCny);
   ids.unmapped_cost = { text: '—', tooltip: report.unmapped.channelCount ? '完成这些 JT 渠道的映射后才能归属上游成本。' : '' };
   ids.unmapped_profit = { text: '—', tooltip: '' };
   const me = report.channels.find(row => row.channel === 'me')!;
   ids.meCredits = { text: `ME：${formatDecimal(me.credits!)} 积分 × ¥0.0099 · ${me.refundRecords} 笔退款状态记录，不调整成本。` };
-  ids.status = {
-    text: records === 0n ? '此日期范围内没有账单记录。'
-      : report.unmapped.channelCount ? `${report.unmapped.channelCount} 个 JT 渠道未映射 · 收入 ${formatCny(report.unmapped.revenueCny)}。请在工作流配置中设置「渠道映射」以计算整体毛利。`
-      : '此范围内的渠道均已映射。请确认 CSV 导出覆盖相同日期。',
-    colour: report.unmapped.channelCount ? 'systemOrangeColor' : 'secondaryLabelColor',
-  };
-  return { update: { ids: withReportRows(ids) } };
+  ids.status = { text: records === 0n ? '此日期范围内没有账单记录。' : '', hidden: records !== 0n, colour: 'secondaryLabelColor' };
+  return { update: { relayout: true, ids: withReportRows(ids) } };
 }
 
 export function reportFailed(message: string) {
-  return { update: { ids: {
-    ...controls(true), ...clearedAmounts(true), resultRange: { text: '暂无查询结果' },
-    status: { text: message, colour: 'systemRedColor' },
+  return { update: { relayout: true, ids: {
+    ...controls(true), ...clearedAmounts(true), resultRange: { hidden: true, text: '暂无查询结果' },
+    status: { hidden: false, text: message, colour: 'systemRedColor' },
   } } };
 }
 
@@ -146,7 +136,7 @@ export function importStarted(): JSONActions {
 
 export function importCompleted(result: ImportResult, report?: BillingReport): JSONActions {
   const base = report ? reportSucceeded(report) : reportFailed('导入已完成，请查询有效日期范围以刷新报表。');
-  return { variables: { import_ready: false, import_ready_file: '', import_submit_text: '导入账单' }, update: { ids: {
+  return { variables: { import_ready: false, import_ready_file: '', import_submit_text: '导入账单' }, update: { relayout: true, ids: {
     ...base.update!.ids,
     importConfirmButton: { enabled: false, text: '导入账单' },
     importStatus: {

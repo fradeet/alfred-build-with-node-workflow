@@ -140,7 +140,6 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       for (const row of empty.channels) assert.equal(row.records, '0');
       const emptyUI = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);
       assert.equal(emptyUI.update.ids.profitAmount.text, '—');
-      assert.equal(emptyUI.update.ids.profitMultiplier.text, '倍率 —');
       assert.ok(emptyUI.update.ids.reportRows.data.src.every((row: any) => row['multiplier.text'] === '倍率 —'));
       assert.equal(emptyUI.update.ids.reportRows.data.src.find((row: any) => row.uid === 'myu')['revenue.text'], '无记录');
       assert.equal(emptyUI.update.ids.reportRows.data.src.find((row: any) => row.uid === 'myu')['cost.text'], '无记录');
@@ -158,7 +157,8 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.equal(cancelled.profitCny, null); // Zero money is not proof that mappings are complete.
       const cancelledUI = await run(['billing', 'summary', '--start', '2026-12-13', '--end', '2026-12-13', '--output-format', 'ui']);
       assert.equal(cancelledUI.update.ids.reportRows.data.src.find((row: any) => row.uid === 'unmapped')['revenue.text'], '¥0.00');
-      assert.match(cancelledUI.update.ids.profitAmountHint.text, /部分结果/);
+      assert.equal(cancelledUI.update.ids.profitAmount.text, '—');
+      assert.match(cancelledUI.update.ids.mappedProfit.text, /收入仅含已映射部分/);
     });
     await t.test('static multiline configuration reassigns IDs, leaves legacy names unmapped and counts each upstream cost once', async () => {
       const names = ['#101 MYU A', '#102 MYU B', '#103 ME C'];
@@ -179,7 +179,12 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.equal(reassigned.profitCny, '-0.561004');
       const unmapped = await run([...args, '--channel-mappings', 'myu=102\nme=103', '--output-format', 'ui']);
       assert.equal(unmapped.update.ids.profitAmount.text, '—');
-      assert.match(unmapped.update.ids.status.text, /工作流配置/);
+      assert.equal(unmapped.update.ids.status.hidden, true);
+      assert.equal(unmapped.update.ids.status.text, '');
+      const myuRow = unmapped.update.ids.reportRows.data.src.find((row: any) => row.uid === 'myu');
+      assert.match(myuRow['records.text'], /渠道$/);
+      assert.match(myuRow['revenueRecords.text'], /笔$/);
+      assert.match(myuRow['costRecords.text'], /笔$/);
       const blank = await run([...args, '--channel-mappings', '']);
       assert.equal(blank.unmapped.channelCount, 3);
       const empty = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--channel-mappings', 'myu=101,999']);
