@@ -193,7 +193,7 @@
 			<key>description</key>
 			<string></string>
 			<key>label</key>
-			<string>Billing Keyword</string>
+			<string>账单关键词</string>
 			<key>type</key>
 			<string>textfield</string>
 			<key>variable</key>

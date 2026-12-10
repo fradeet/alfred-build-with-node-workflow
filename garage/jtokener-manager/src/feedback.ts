@@ -11,13 +11,15 @@ const channelName = (name: string | null) => name === null ? '（缺失渠道）
 
 export const controlIds = [
   'startDate', 'endDate', 'queryButton', 'todayButton', 'yesterdayButton', 'last7daysButton', 'monthButton',
-  'importChannel', 'importButton', 'importPeriod', 'importConfirmButton', 'mappingChannel',
+  'importChannel', 'importButton', 'mappingChannel',
 ] as const;
 
 function controls(enabled: boolean): Record<string, ComponentUpdate> {
   return {
     ...Object.fromEntries(controlIds.map(id => [id, { enabled }])),
-    importButton: { enabled, text: 'Select file…' },
+    importButton: { enabled, text: '选择文件…' },
+    importConfirmButton: { enabled: enabled ? '{var:import_ready}' : false, text: '{var:import_submit_text}' },
+    importPeriod: { enabled: enabled ? '{var:import_has_period}' : false },
     queryButton: { enabled, text: '查询' },
   };
 }
@@ -137,49 +139,65 @@ export function reportFailed(message: string) {
 
 export function importStarted(): JSONActions {
   return { update: { ids: {
-    ...controls(false), importButton: { enabled: false, text: '导入中…' },
-    importStatus: { text: 'Validating and importing the selected billing file…', colour: 'secondaryLabelColor' },
+    ...controls(false), importConfirmButton: { enabled: false, text: '导入中…' },
+    importStatus: { text: '正在校验并导入所选账单…', colour: 'secondaryLabelColor' },
   } } };
 }
 
 export function importCompleted(result: ImportResult, report?: BillingReport): JSONActions {
   const base = report ? reportSucceeded(report) : reportFailed('导入已完成，请查询有效日期范围以刷新报表。');
-  return { update: { ids: {
+  return { variables: { import_ready: false, import_ready_file: '', import_submit_text: '导入账单' }, update: { ids: {
     ...base.update!.ids,
+    importConfirmButton: { enabled: false, text: '导入账单' },
     importStatus: {
       text: result.channel === 'tyy'
         ? `TYY ${result.billingPeriod}：已替换 ${result.replaced} 笔旧记录，导入 ${result.inserted} 笔 CSV 记录，保留全部源数据行。`
-        : `${result.channel.toUpperCase()}：共 ${result.records} 笔，已导入 ${result.inserted} 笔 · 跳过 ${result.skipped} 笔重复记录。${result.excluded ? ` Excluded ${result.excluded} non-consumption records (top-ups / adjustments).` : ''}`,
+        : `${result.channel.toUpperCase()}：共 ${result.records} 笔，已导入 ${result.inserted} 笔 · 跳过 ${result.skipped} 笔重复记录。${result.excluded ? ` 已排除 ${result.excluded} 笔充值或余额调整记录。` : ''}`,
       colour: 'secondaryLabelColor',
     },
   } } };
 }
 
 export function importFailed(message: string): JSONActions {
-  return { update: { ids: { ...controls(true), importStatus: { text: message, colour: 'systemRedColor' } } } };
+  return { variables: { import_ready: false, import_ready_file: '', import_submit_text: '导入账单' }, update: { ids: {
+    ...controls(true), importConfirmButton: { enabled: false, text: '导入账单' },
+    importFile: { text: '请重新选择账单文件', tooltip: '' },
+    importStatus: { text: `${message} 请重新选择文件后重试。`, colour: 'systemRedColor' },
+  } } };
 }
 
 export function csvPrepared(channel: Channel, file: string, records: number, periods: string[], excluded = 0): JSONActions {
-  return { variables: { import_ready_file: file }, update: { ids: {
+  return { variables: { import_ready_file: file, import_ready: true, import_has_period: channel === 'tyy',
+    import_submit_text: channel === 'tyy' ? '替换所选账期' : '导入账单' }, update: { ids: {
     ...controls(true),
+    importConfirmButton: { enabled: true, text: channel === 'tyy' ? '替换所选账期' : '导入账单' },
+    importFile: { text: `${basename(file)} · ${records} 笔记录`, tooltip: file },
+    importPeriodRow: { hidden: channel !== 'tyy' },
+    importScope: { hidden: channel === 'tyy' },
     importPeriod: {
+      enabled: channel === 'tyy',
       items: periods.length ? periods.map(value => ({ text: value, value })) : [{ text: '全部记录', value: 'all' }],
       selected: periods[0] ?? 'all',
     },
-    importStatus: { text: `${channel.toUpperCase()}：${basename(file)} · ${records} 笔记录。${excluded ? ` Excluded ${excluded} non-consumption records (top-ups / adjustments).` : ''} ${channel === 'tyy' ? '请选择一个账期，导入将替换该账期的全部已有记录。' : '点击「导入」继续，已有记录将跳过。'}`, colour: 'secondaryLabelColor' },
+    importStatus: { text: `文件校验通过。${excluded ? ` 已排除 ${excluded} 笔充值或余额调整记录。` : ''} ${channel === 'tyy' ? '请选择一个账期，导入将替换该账期的全部已有记录。' : '点击「导入账单」继续，已有记录将跳过。'}`, colour: 'secondaryLabelColor' },
   } } };
 }
 
 export function csvInspectStarted(): JSONActions {
-  return { variables: { import_ready_file: '' }, update: { ids: {
-    ...controls(false), importStatus: { text: 'Reading billing file and periods…', colour: 'secondaryLabelColor' },
-    importPeriod: { items: [{ text: 'Select a file first', value: 'all' }], selected: 'all' },
+  return { variables: { import_ready_file: '', import_ready: false, import_has_period: false, import_submit_text: '导入账单' }, update: { ids: {
+    ...controls(false),
+    importFile: { text: '正在校验所选文件…', tooltip: '' },
+    importStatus: { text: '正在读取并校验账单文件…', colour: 'secondaryLabelColor' },
+    importPeriod: { enabled: false, items: [{ text: '请先选择文件', value: 'all' }], selected: 'all' },
   } } };
 }
 
 export function csvSourceChanged(): JSONActions {
-  return { variables: { import_ready_file: '' }, update: { ids: {
-    importStatus: { text: 'Select a billing file for this source before importing.', colour: 'secondaryLabelColor' },
-    importPeriod: { items: [{ text: 'Select a file first', value: 'all' }], selected: 'all' },
+  return { variables: { import_ready_file: '', import_ready: false, import_has_period: false, import_submit_text: '导入账单' }, update: { ids: {
+    importConfirmButton: { enabled: false, text: '导入账单' },
+    importFile: { text: '尚未选择文件', tooltip: '' },
+    importPeriodRow: { hidden: true }, importScope: { hidden: false },
+    importStatus: { text: '已切换来源，请重新选择对应的账单文件。', colour: 'secondaryLabelColor' },
+    importPeriod: { enabled: false, items: [{ text: '请先选择文件', value: 'all' }], selected: 'all' },
   } } };
 }

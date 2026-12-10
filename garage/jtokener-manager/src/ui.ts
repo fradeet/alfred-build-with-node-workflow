@@ -13,9 +13,9 @@ export function queryActions(preset?: Preset): readonly Action[] {
     },
   ];
 }
-const panelIds = ['reportPanel', 'mappingPanel', 'importPanel', 'detailsPanel'] as const;
+const panelIds = ['reportPage', 'mappingPanel', 'importPanel', 'detailsPanel'] as const;
 function showPanel(panel?: typeof panelIds[number]): JSONActions {
-  return { update: { ids: Object.fromEntries(panelIds.map(id => [id, { hidden: id !== (panel ?? 'reportPanel') }])) } };
+  return { update: { ids: Object.fromEntries(panelIds.map(id => [id, { hidden: id !== (panel ?? 'reportPage') }])) } };
 }
 const panelButton = (text: string, panel?: typeof panelIds[number]) => ({
   type: 'button', text, events: [{ triggers: 'actioned', action: { type: 'json', src: showPanel(panel) } }],
@@ -32,22 +32,22 @@ export const importActions = [
 ] as const satisfies readonly Action[];
 
 const importControls = {
-  type: 'view', layout: 'inline', spacing: 10, constraints: leftAligned,
+  type: 'view', layout: 'inline', spacing: 6, constraints: leftAligned,
   components: [
-    label('File source'),
+    label('账单来源'),
     {
       type: 'picker', id: 'importChannel', selected: 'jt',
-      items: [{ text: 'JT 收入', value: 'jt' }, { text: 'MYU 成本', value: 'myu' }, { text: 'ME 成本', value: 'me' }, { text: 'TYY 成本', value: 'tyy' }, { text: 'XH 成本', value: 'xh' }, { text: 'Bana cost', value: 'bana' }],
-      accessibility: { label: 'File source' },
+      items: [{ text: 'JT 收入', value: 'jt' }, { text: 'MYU 成本', value: 'myu' }, { text: 'ME 成本', value: 'me' }, { text: 'TYY 成本', value: 'tyy' }, { text: 'XH 成本', value: 'xh' }, { text: 'Bana 成本', value: 'bana' }],
+      accessibility: { label: '账单来源' },
       events: [{ triggers: 'changed', action: { type: 'json', src: csvSourceChanged() } }],
     },
     {
-      type: 'button', id: 'importButton', text: 'Select file…',
+      type: 'button', id: 'importButton', text: '选择文件…',
       events: [{ triggers: 'actioned', action: {
         type: 'json', src: { opendialog: {
           canchoosefiles: true, canchoosefolders: false, multiselect: false,
           filetypes: ['public.comma-separated-values-text', 'org.openxmlformats.spreadsheetml.sheet'],
-          message: 'Select a billing CSV, or a Bana .xlsx balance-log export.',
+          message: '请选择账单 CSV 文件；Bana 也支持余额明细 Excel（.xlsx）。',
           prompt: '选择', setvariable: 'import_file', action: [
             { type: 'json', src: csvInspectStarted() },
             { type: 'script', src: 'scripts/ui.mjs', async: true,
@@ -60,7 +60,7 @@ const importControls = {
   ],
 } as const satisfies ViewFor<'inline'>;
 const dateControls = {
-  type: 'view', layout: 'inline', spacing: 10, constraints: leftAligned,
+  type: 'view', layout: 'inline', spacing: 6, constraints: leftAligned,
   components: [
     label('开始'),
     {
@@ -90,8 +90,7 @@ const presetButtons = {
 } as const satisfies ViewFor<'inline'>;
 
 const mappingControls = {
-  id: 'mappingPanel', hidden: true, type: 'view', layout: 'border', spacing: 8, padding: 12,
-  background: { light: '#00000005', dark: '#ffffff08' }, cornerradius: 8,
+  id: 'mappingPanel', hidden: true, type: 'view', layout: 'border', spacing: 12,
   components: [
     { type: 'view', layout: 'inline', direction: 'vertical', spacing: 8, constraints: { region: 'top' }, components: [
       label('JT 渠道映射', { font: { size: 16, weight: 'semibold' } }),
@@ -105,7 +104,7 @@ const mappingControls = {
       behaviour: { selection: { allowempty: true } },
       cell: { height: 36, root: label('', { id: 'mappingText' }) }, data: { src: [] },
     },
-    { ...panelButton('完成'), constraints: { region: 'bottom', position: 'left' } },
+    { ...panelButton('返回报表'), constraints: { region: 'bottom', position: 'left' } },
   ],
 } as const satisfies ViewFor<'border'>;
 
@@ -163,61 +162,87 @@ const reportTable = {
   ],
 } as const satisfies ViewFor<'border'>;
 
+const reportPage = {
+  id: 'reportPage', type: 'view', layout: 'border', spacing: 12,
+  components: [
+    { type: 'view', layout: 'inline', direction: 'vertical', spacing: 12, constraints: { region: 'top' }, components: [
+      { type: 'view', layout: 'inline', direction: 'vertical', spacing: 6,
+        components: [dateControls, presetButtons,
+          label('加载中…', { id: 'resultRange', colour: 'secondaryLabelColor', font: { size: 11 } })] },
+      totals,
+      label('加载中…', { id: 'status', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
+    ] },
+    { ...reportTable, constraints: { region: 'centre' } },
+    { type: 'view', layout: 'border', constraints: { region: 'bottom' }, components: [
+      { type: 'view', layout: 'inline', spacing: 8, constraints: { region: 'left' }, components: [
+        panelButton('查看映射', 'mappingPanel'),
+        panelButton('计算说明', 'detailsPanel'),
+      ] },
+      { ...panelButton('导入数据…', 'importPanel'), constraints: { region: 'right' } },
+    ] },
+  ],
+} as const satisfies ViewFor<'border'>;
+
+const importPanel = {
+  id: 'importPanel', hidden: true, type: 'view', layout: 'border', spacing: 12,
+  components: [
+    { type: 'view', layout: 'inline', direction: 'vertical', spacing: 12, constraints: { region: 'top' }, components: [
+      label('导入账单', { font: { size: 16, weight: 'semibold' } }),
+      label('请选择覆盖相同日期的 JT 收入及上游成本账单。报表日期不限制导入范围。', {
+        colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap',
+      }),
+      importControls,
+      label('尚未选择文件', { id: 'importFile', selectable: true, font: { size: 13 }, linebreak: 'truncatemiddle' }),
+      { type: 'view', layout: 'stack', components: [
+        label('将导入文件中的全部记录，已有记录自动跳过。', {
+          id: 'importScope', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap',
+        }),
+        { id: 'importPeriodRow', hidden: true, type: 'view', layout: 'inline', spacing: 6, constraints: leftAligned, components: [
+          label('替换账期'),
+          { type: 'picker', id: 'importPeriod', selected: 'all', enabled: false,
+            items: [{ text: '请先选择文件', value: 'all' }], accessibility: { label: '需要替换的 TYY 账期' } },
+        ] },
+      ] },
+      label('选择来源和文件，校验通过后即可导入。', {
+        id: 'importStatus', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap',
+      }),
+    ] },
+    { type: 'view', layout: 'border', constraints: { region: 'bottom' }, components: [
+      { ...panelButton('返回报表'), constraints: { region: 'left' } },
+      { type: 'button', id: 'importConfirmButton', text: '导入账单', enabled: false,
+        constraints: { region: 'right' }, events: [{ triggers: 'actioned', action: importActions }] },
+    ] },
+  ],
+} as const satisfies ViewFor<'border'>;
+
+const detailsPanel = {
+  id: 'detailsPanel', hidden: true, type: 'view', layout: 'border', spacing: 12,
+  components: [
+    { type: 'view', layout: 'inline', direction: 'vertical', spacing: 12, constraints: { region: 'top' }, components: [
+      label('计算说明', { font: { size: 16, weight: 'semibold' } }),
+      label('毛利 = JT 净收入 − 已导入上游净成本。没有记录不代表导出数据完整。', { font: { size: 13 }, linebreak: 'wordwrap' }),
+      label('已映射毛利：—', { id: 'mappedProfit', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
+      label('ME：1 积分 = ¥0.0099，退款状态不影响成本。', { id: 'meCredits', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
+      label('Bana：按人民币余额变动计算，正数退款冲减成本。', { colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
+      label('XH：⚡1 = ¥1，仅 usage 计入成本，unfreeze 不参与计算。', { colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
+    ] },
+    { ...panelButton('返回报表'), constraints: { region: 'bottom', position: 'left' } },
+  ],
+} as const satisfies ViewFor<'border'>;
+
 export const ui = {
   variablesconfig: Object.fromEntries([...workflowDatabaseVariables, ...workflowMappingVariables].map(name => [name, { src: 'variable', scriptenv: true } as const])),
+  variables: { import_ready: false, import_has_period: false, import_ready_file: '', import_submit_text: '导入账单' },
   iconpath: '../icon.png',
   window: {
     title: 'Jtokener 收入与成本',
     resizeable: false, fullscreenable: false,
     root: {
-      type: 'view', layout: 'border', padding: 20, spacing: 12,
+      // Hidden views retain layout space. Stack complete pages to give each
+      // task the full content area while preserving report and import state.
+      type: 'view', layout: 'stack', padding: 20,
       events: [{ triggers: 'launched', action: queryActions('today') }],
-      components: [
-        { type: 'view', layout: 'inline', direction: 'vertical', spacing: 12, constraints: { region: 'top' }, components: [
-          label('收入与成本', { font: { size: 22, weight: 'bold' } }),
-          { type: 'view', layout: 'inline', direction: 'vertical', spacing: 8,
-            components: [dateControls, presetButtons,
-              label('加载中…', { id: 'resultRange', colour: 'secondaryLabelColor', font: { size: 11 } })] },
-          totals,
-          label('加载中…', { id: 'status', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
-        ] },
-        { type: 'view', layout: 'inline', spacing: 8, constraints: { region: 'bottom' }, components: [
-          panelButton('查看映射…', 'mappingPanel'),
-          panelButton('导入数据…', 'importPanel'),
-          panelButton('计算说明', 'detailsPanel'),
-        ] },
-        // Hidden views retain their layout space in Alfred UI. Stack the panels
-        // so they share one area and preserve selections and operation feedback.
-        { type: 'view', layout: 'stack', constraints: { region: 'centre' }, components: [
-          reportTable,
-          mappingControls,
-          { id: 'importPanel', hidden: true, type: 'view', layout: 'inline', direction: 'vertical', spacing: 10, padding: 12,
-            background: { light: '#00000005', dark: '#ffffff08' }, cornerradius: 8,
-            components: [
-              importControls,
-              { type: 'view', layout: 'inline', spacing: 10, constraints: leftAligned, components: [
-                label('账期'),
-                { type: 'picker', id: 'importPeriod', selected: 'all',
-                  items: [{ text: 'Select a file first', value: 'all' }], accessibility: { label: '需要替换的 TYY 账期' } },
-                { type: 'button', id: 'importConfirmButton', text: '导入',
-                  events: [{ triggers: 'actioned', action: importActions }] },
-              ] },
-              label('请导入覆盖相同日期范围的 JT 收入及上游成本 CSV。', { id: 'importStatus', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
-              { ...panelButton('完成'), constraints: leftAligned },
-            ] },
-          { id: 'detailsPanel', hidden: true, type: 'view', layout: 'inline', direction: 'vertical', spacing: 8, padding: 12,
-            background: { light: '#00000005', dark: '#ffffff08' }, cornerradius: 8,
-            components: [
-              label('计算说明', { font: { size: 15, weight: 'semibold' } }),
-              label('已映射毛利：—', { id: 'mappedProfit', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
-              label('ME：1 积分 = ¥0.0099，退款状态不影响成本。', { id: 'meCredits', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
-              label('Bana: CNY balance changes; positive refunds reduce total cost.', { colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
-              label('XH：⚡1 = ¥1，仅 usage 计入成本，unfreeze 不参与计算。', { colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
-              label('毛利 = JT 净收入 − 已导入上游净成本。没有记录不代表导出数据完整。', { colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
-              { ...panelButton('完成'), constraints: leftAligned },
-            ] },
-        ] },
-      ],
+      components: [reportPage, mappingControls, importPanel, detailsPanel],
     },
   },
 } as const satisfies SchemaAlfredUI;

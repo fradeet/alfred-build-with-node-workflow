@@ -539,13 +539,13 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       values['{var:import_ready_file}'] = preview.variables.import_ready_file;
       values['{value:importPeriod.selected.value}'] = preview.update.ids.importPeriod.selected;
       assert.equal(values['{value:importPeriod.selected.value}'],'all');
-      assert.match(preview.update.ids.importStatus.text,/Excluded 2 non-consumption records/);
+      assert.match(preview.update.ids.importStatus.text,/已排除 2 笔充值或余额调整记录/);
       const submit = components.get('importConfirmButton').events[0].action.find((a: any)=>a.type==='script');
       const actualArgs = submit.args.map((arg: string)=>values[arg]??arg);
       const importEnv = { ...env, JTM_DB_USERNAME:'billing_importer' };
       const result=JSON.parse((await execute(uiCli,actualArgs,{env:importEnv,cwd:directory})).stdout);
       assert.match(result.update.ids.importStatus.text,/已导入 3 笔/);
-      assert.match(result.update.ids.importStatus.text,/Excluded 2 non-consumption records/);
+      assert.match(result.update.ids.importStatus.text,/已排除 2 笔充值或余额调整记录/);
       assert.equal(result.update.ids.reportRows.data.src.find((r:any)=>r.uid==='bana')['cost.text'],'¥0.03');
       const summary=await queryBilling(readerUrl,{start:'2026-12-26',end:'2026-12-26'});
       assert.deepEqual(summary.channels.find(r=>r.channel==='bana'),{
