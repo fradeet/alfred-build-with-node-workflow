@@ -9,7 +9,7 @@ import { channelKey, channelName } from './mappings.ts';
 
 export const controlIds = [
   'startDate', 'endDate', 'queryButton', 'todayButton', 'yesterdayButton', 'last7daysButton', 'monthButton',
-  'importChannel', 'importButton', 'importPeriod', 'importConfirmButton', 'mappingChannel', 'mapMyuButton', 'mapMeButton', 'mapTyyButton', 'unmapButton',
+  'importChannel', 'importButton', 'importPeriod', 'importConfirmButton', 'mappingChannel',
 ] as const;
 
 function controls(enabled: boolean): Record<string, ComponentUpdate> {
@@ -20,7 +20,7 @@ function controls(enabled: boolean): Record<string, ComponentUpdate> {
   };
 }
 
-function clearedAmounts(): Record<string, ComponentUpdate> {
+function clearedAmounts(enabled = false): Record<string, ComponentUpdate> {
   const ids: Record<string, ComponentUpdate> = {
     totalAmount: { text: '—', tooltip: '' }, costAmount: { text: '—', tooltip: '' },
     profitAmount: { text: '—', tooltip: '' },
@@ -30,6 +30,7 @@ function clearedAmounts(): Record<string, ComponentUpdate> {
     resolveMappingsButton: { hidden: true, enabled: false },
     unmapped_name: { colour: 'secondaryLabelColor' },
     mappedProfit: { text: 'Mapped gross profit: —' },
+    mappingChannel: { enabled, items: [{ text: 'Query to view mappings', value: '__select__' }], selected: '__select__' },
     meCredits: { text: 'ME: 1 credit = ¥0.0099. Refund status does not change cost.' },
   };
   for (const channel of ['myu', 'me', 'tyy', 'unmapped']) {
@@ -52,7 +53,7 @@ export function loading(preset?: Preset): JSONActions {
   } } };
 }
 
-export function reportSucceeded(report: BillingReport, selectedChannel?: string) {
+export function reportSucceeded(report: BillingReport) {
   const money = (value: string): ComponentUpdate => ({ text: formatCny(value), tooltip: `CNY ${value}` });
   const records = report.channels.reduce((sum, row) => sum + BigInt(row.records), 0n);
   const ids: Record<string, ComponentUpdate> = {
@@ -75,7 +76,7 @@ export function reportSucceeded(report: BillingReport, selectedChannel?: string)
       items: [{ text: 'Select a JT channel…', value: '__select__' }, ...[...report.jtChannels].sort((a, b) => Number(a.upstream !== null) - Number(b.upstream !== null)).map(row => ({
         text: `${channelName(row.name)} → ${row.upstream?.toUpperCase() ?? 'Unmapped'} · ${row.records} records`, value: channelKey(row.name),
       }))],
-      selected: selectedChannel ?? '__select__',
+      selected: '__select__',
     },
   };
   for (const upstream of report.upstreams) {
@@ -95,7 +96,7 @@ export function reportSucceeded(report: BillingReport, selectedChannel?: string)
   ids.meCredits = { text: `ME: ${formatDecimal(me.credits!)} credits × ¥0.0099 · ${me.refundRecords} refund-status records; no cost adjustment.` };
   ids.status = {
     text: records === 0n ? 'No billing records in this date range.'
-      : report.unmapped.channelCount ? `${report.unmapped.channelCount} JT channels unmapped · ${formatCny(report.unmapped.revenueCny)} revenue. Map channels to calculate overall profit.`
+      : report.unmapped.channelCount ? `${report.unmapped.channelCount} JT channels unmapped · ${formatCny(report.unmapped.revenueCny)} revenue. Set Channel mappings in Workflow Configuration to calculate overall profit.`
       : 'All channels in this range are mapped. Check that CSV exports cover the same dates.',
     colour: report.unmapped.channelCount ? 'systemOrangeColor' : 'secondaryLabelColor',
   };
@@ -104,7 +105,7 @@ export function reportSucceeded(report: BillingReport, selectedChannel?: string)
 
 export function reportFailed(message: string) {
   return { update: { ids: {
-    ...controls(true), ...clearedAmounts(), resultRange: { text: 'No current results' },
+    ...controls(true), ...clearedAmounts(true), resultRange: { text: 'No current results' },
     status: { text: message, colour: 'systemRedColor' },
   } } };
 }
@@ -131,28 +132,6 @@ export function importCompleted(result: ImportResult, report?: BillingReport): J
 
 export function importFailed(message: string): JSONActions {
   return { update: { ids: { ...controls(true), importStatus: { text: message, colour: 'systemRedColor' } } } };
-}
-
-export function mappingStarted(): JSONActions {
-  return { update: { ids: {
-    ...controls(false), mappingStatus: { text: 'Saving channel mapping…', colour: 'secondaryLabelColor' },
-  } } };
-}
-
-export function mappingCompleted(channel: string | null, upstream: string, report?: BillingReport): JSONActions {
-  const base = report ? reportSucceeded(report, channelKey(channel)) : reportFailed('Mapping saved. Query a valid date range to refresh the report.');
-  return { update: { ids: {
-    ...base.update!.ids,
-    mappingStatus: { text: `Saved: ${channelName(channel)} → ${upstream.toUpperCase()}. Applies to all imported dates.`, colour: 'secondaryLabelColor' },
-  } } };
-}
-
-export function mappingFailed(message: string): JSONActions {
-  return { update: { ids: {
-    ...controls(true), ...clearedAmounts(), resultRange: { text: 'Query to refresh the report' },
-    mappingStatus: { text: message, colour: 'systemRedColor' },
-    status: { text: 'Query to refresh the report after the mapping operation.', colour: 'secondaryLabelColor' },
-  } } };
 }
 
 export function csvPrepared(channel: Channel, file: string, records: number, periods: string[]): JSONActions {

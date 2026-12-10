@@ -95,7 +95,7 @@ test('standalone environment files accept workflow settings while runtime settin
 
 test('built CLI handles help and rejects invalid commands with the correct output contract', async () => {
   const env = { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` };
-  for (const args of [[], ['--help'], ['billing', '--help'], ['billing', 'summary', '--help'], ['billing', 'import', '--help'], ['billing', 'inspect-csv', '--help'], ['billing', 'mapping', '--help'], ['billing', 'mapping', 'set', '--help']]) {
+  for (const args of [[], ['--help'], ['billing', '--help'], ['billing', 'summary', '--help'], ['billing', 'import', '--help'], ['billing', 'inspect-csv', '--help']]) {
     const result = await execute(cli, args, { env });
     assert.match(result.stdout, /Usage:/);
     assert.equal(result.stderr, '');
@@ -108,6 +108,8 @@ test('built CLI handles help and rejects invalid commands with the correct outpu
     ['billing', 'summary', '--preset', 'today', '--output-format', 'invalid'],
     ['billing', 'summary', '--preset', 'today', 'extra'],
     ['billing', 'summary', '--unknown'], ['unknown'],
+    ['billing', 'summary', '--channel-mappings'],
+    ['--mapping-file', '/tmp/obsolete.json', 'billing', 'summary', '--preset', 'today'],
     ['billing', 'import'], ['billing', 'import', '--channel', 'jt'],
     ['billing', 'inspect-csv'], ['billing', 'inspect-csv', '--channel', 'tyy'],
     ['billing', 'inspect-csv', '--channel', 'invalid', '--file', '/tmp/example.csv'],
@@ -128,6 +130,7 @@ test('built CLI handles help and rejects invalid commands with the correct outpu
     ['billing', 'summary', '--start', 'invalid', '--end', '2026-12-09'],
     ['billing', 'summary', '--preset', 'today'],
     ['billing', 'summary', '--unknown'],
+    ['billing', 'summary', '--preset', 'today', '--channel-mappings', 'myu=9\nme=9'],
   ]) {
     await assert.rejects(execute(cli, [...args, '--output-format', 'ui'], { env }), (error: unknown) => {
       const result = error as Error & { code: number; stdout: string };

@@ -29,7 +29,7 @@ pnpm --filter jtokener-manager test:integration
 | Database Username | `JTM_DB_USERNAME` | 必填 |
 | Database Password | `JTM_DB_PASSWORD` | 可留空 |
 | Database Name | `JTM_DB_NAME` | 数据库名称；运行时留空默认 `billing_token` |
-| Mapping file | `JTM_MAPPING_FILE` | 可留空，默认按数据库保存在 Alfred workflow data 目录；也可填绝对 JSON 文件路径 |
+| Channel mappings | `JTM_CHANNEL_MAPPINGS` | 多行文本，每行 `上游=渠道 ID 列表`；留空表示全部未映射 |
 
 配置项在 `info.plist` 的 `userconfigurationconfig` 中定义，UI 导入配置并传给脚本。无需手动添加环境变量或编辑 `.env`。Keyword **`jyb`** 打开独立窗口；更新构建后重新打开窗口加载新 UI。
 
@@ -37,23 +37,25 @@ pnpm --filter jtokener-manager test:integration
 
 顶部展示 JT 净收入、已导入净成本及整体毛利。表格分别展示 MYU、ME、TYY 和未映射 JT 渠道；查询控件左对齐，使用快捷日期时高亮当前选项。表格采用紧凑行距和分隔线；悬停上游记录说明可查看对应的 JT 渠道名称。零笔记录显示 No records，与有记录但金额为零的 ¥0.00 区分。所有金额先精确计算，最终展示时四舍五入为两位，悬停金额可查看原始精度。
 
-底部 **Manage mappings…**、**Import data…**、**Calculation details** 切换同一管理面板，点击 **Done** 收起。面板保留当前选择和操作反馈；积分换算及部分毛利口径放在 Calculation details 中。没有账单记录时，整体毛利显示 —。
+底部 **View mappings…**、**Import data…**、**Calculation details** 切换同一管理面板，点击 **Done** 收起。面板保留当前选择和操作反馈；积分换算及部分毛利口径放在 Calculation details 中。没有账单记录时，整体毛利显示 —。
 
 ## 渠道映射
 
-1. 导入 JT CSV 后，点击 **Manage mappings…**（或未映射提示旁的 **Resolve mappings…**），在 **JT channel mappings** 下拉框选择渠道。菜单优先展示未映射渠道，显示当前归属及全部日期的记录数。
-2. 点击 **Assign to MYU** 或 **Assign to ME** 或 **Assign to TYY** 保存归属；多个 JT 渠道可以指定到同一上游。
-3. 点击 **Unmap** 撤销所选渠道的归属。保存后刷新当前日期区间。
+在 **Workflow Configuration → Channel mappings** 中填写多行配置，例如（仅为语法示例，不是预设归属）：
 
-按渠道开头的 `#数字` 提取 ID（数字后需为空白或字符串结尾），例如 `#9 To 文本模型` 的 ID 为字符串 `"9"`。同一 ID 的不同名称使用同一上游映射，列表合并记录数并显示最近出现的名称；不同 ID 即使名称相同也独立映射。前导零会归一化。无法提取 ID 的历史渠道仍按完整字符串精确匹配，缺失名称与空名称分别处理。列表来自全部已导入日期的消费／退款记录，已保存但暂时没有账单的渠道也保留。
+```text
+myu = 9, 12
+me = 3
+tyy = 15, 18
+```
 
-数据库 `jt_billing.channel` 和 CSV 导入保留原始文本；查询时提取 ID，无需改表或重新导入。JSON 报告的 `jtChannels` 增加 `channelId: string | null`。本地映射沿用 version 1 格式，`channel` 保存规范化标识（例如 `"#9"`），不再包含该 ID 后的名称。旧的完整名称映射读取时自动按 ID 合并，下次保存时写入规范化标识；同一 ID 的旧映射若指向不同上游，会报错并要求先修正映射文件，不会自动覆盖。
+变量名为 `JTM_CHANNEL_MAPPINGS`，默认留空。每行一个上游，支持 `myu`、`me`、`tyy`，不区分大小写。渠道 ID 以逗号分隔，允许 `9` / `#9`，前导零归一化，ID 不经过浮点数。忽略空行、两端空格，支持 LF、CRLF 和 CR 换行。上游可以省略或写成 `me =`；同一上游最多一行，同一行重复 ID 合并，同一 ID 归到不同上游时报错。语法错误带原始行号；不接受分号、范围、通配符、注释或渠道名称。
 
-映射作为独立业务数据保存，不改写账单。默认文件位于 `alfred_workflow_data/channel-mappings-<database hash>.json`，数据库服务器、端口或库名不同时隔离；用户名和密码变化不影响原有映射。指定自定义文件后，所有使用该路径的数据库共享映射，切换数据库时应选择对应文件。
+按渠道开头的 `#数字` 提取 ID（数字后需为空白或字符串结尾），例如 `#9 To 文本模型` 的 ID 为字符串 `"9"`。同一 ID 的不同名称共用归属，列表合并记录数并显示最近出现的名称；不同 ID 即使名称相同也独立映射。未配置的 ID、无法提取 ID 的历史名称、缺失名称和空名称都保持 Unmapped。
 
-保存采用排他锁与临时文件原子替换，文件权限为 0600；损坏、版本不支持或重复名称的映射文件会报错，不会自动清空后覆盖。进程异常退出遗留 `.lock` 目录时，确认没有其他保存操作后可删除该目录并重试。
+点击 **View mappings…** 查看全部已导入日期的渠道、当前归属和记录数，未映射渠道优先排列；配置中存在但尚无账单的 ID 也会列出。此面板仅供查看。修改配置后重新打开窗口加载新值；映射对全部历史日期生效，不需要改表或重新导入。若同一 ID 在不同时间被复用于不同上游，当前版本无法按时间区分。
 
-映射修改对全部历史日期生效；带 ID 的渠道改名无需重新指定。若同一 ID 在不同时间被复用于不同上游，当前版本无法按时间区分。没有 ID 的渠道改名仍需重新指定。
+映射仅从静态配置读取，不再读取或写入本地 mapping JSON。旧文件保留原样，但不会自动回退或迁移；需要将原有渠道 ID 归属填入配置。旧的 `JTM_MAPPING_FILE`、`--mapping-file` 和 `billing mapping set` 不再使用。配置跟随当前工作流，切换数据库时请同步检查渠道 ID 对应关系。
 
 ## 统计口径
 
@@ -66,11 +68,11 @@ pnpm --filter jtokener-manager test:integration
 
 每个上游的毛利 = 映射到该上游的 JT 净收入 − 该上游全部已导入净成本。一个上游对应多个 JT 渠道时，成本只计一次；不按渠道数量或调用次数分摊成本。
 
-**当前区间存在未映射 JT 记录时，整体毛利显示 —，卡片辅助说明展示已映射毛利及 Partial，卡片下方提示未映射数量、收入和 Resolve mappings… 入口；未映射行成本、毛利均为 —。** 已映射毛利仍显示，含全部上游成本而只含已归属收入，因此属于部分结果；即使未映射收入净额为零，也需完成映射。历史其他日期的未映射渠道不会影响当前区间的完整性。
+**当前区间存在未映射 JT 记录时，整体毛利显示 —，卡片辅助说明展示已映射毛利及 Partial，卡片下方提示未映射数量、收入和 View mappings… 入口；未映射行成本、毛利均为 —。** 已映射毛利仍显示，含全部上游成本而只含已归属收入，因此属于部分结果；即使未映射收入净额为零，也需完成映射。历史其他日期的未映射渠道不会影响当前区间的完整性。
 
 账单缺失无法仅凭零条记录自动判断；请导入覆盖相同日期的 JT 及对应 MYU、ME、TYY 导出后再对账。该统计为同一账单日期区间的聚合，不是请求级配对；平台记账延迟可能导致跨日差额。四张表时间列按 Asia/Shanghai 的 `timestamp without time zone` 处理。
 
-数据库使用 NUMERIC 汇总，Node.js 使用十进制整数运算计算差额，不经过浮点数。查询和全日期渠道发现共享只读 repeatable-read 快照；TYY 尚未建表时按零条记录处理，已有来源仍可查询，不缓存、不轮询。连接超时 5 秒、单条语句超时 10 秒。查询账户只需数据库连接、public schema USAGE 以及账单表 SELECT 权限；映射保存在本地，不需要数据库 DDL 或 UPDATE 权限。
+数据库使用 NUMERIC 汇总，Node.js 使用十进制整数运算计算差额，不经过浮点数。查询和全日期渠道发现共享只读 repeatable-read 快照；TYY 尚未建表时按零条记录处理，已有来源仍可查询，不缓存、不轮询。连接超时 5 秒、单条语句超时 10 秒。查询账户只需数据库连接、public schema USAGE 以及账单表 SELECT 权限；映射来自 Workflow Configuration，不需要数据库写入权限。
 
 ## CSV 导入
 
@@ -86,9 +88,9 @@ pnpm --filter jtokener-manager test:integration
 | ME | `me-h3-api-usage.csv` | `request_id` |
 | TYY | `*-202612-账单详情（使用量明细）.csv` | 无记录去重；按所选 `billing_period` 整批替换 |
 
-先校验完整 UTF-8 CSV 的表头、字段数、日期、整数及金额精度，再在单个事务中分批写入。CSV 结构由 `csv-parse` 解析，各来源的字段由 Zod schema 校验和转换，金额始终保留为十进制字符串。数据库配置和渠道映射文件同样使用 Zod 校验；错误提示不包含凭据或账单原值。支持 BOM、引号内逗号／换行、`¥` / `￥` 前缀、列顺序变化。来源与表头不匹配时拒绝导入。TYY 必须包含下述 19 列，也支持原 40 列完整导出，额外列不入库；其他来源继续严格校验表头。JT 非消费／退款记录允许空 Token 和费用，保留为 NULL。JT、MYU、ME 已有记录跳过、不覆盖；TYY 整账期替换；数据库写入失败整份回滚，同来源导入串行处理。
+先校验完整 UTF-8 CSV 的表头、字段数、日期、整数及金额精度，再在单个事务中分批写入。CSV 结构由 `csv-parse` 解析，各来源的字段由 Zod schema 校验和转换，金额始终保留为十进制字符串。数据库配置使用 Zod 校验，渠道映射使用按行语法和归属冲突校验；错误提示不包含凭据或账单原值。支持 BOM、引号内逗号／换行、`¥` / `￥` 前缀、列顺序变化。来源与表头不匹配时拒绝导入。TYY 必须包含下述 19 列，也支持原 40 列完整导出，额外列不入库；其他来源继续严格校验表头。JT 非消费／退款记录允许空 Token 和费用，保留为 NULL。JT、MYU、ME 已有记录跳过、不覆盖；TYY 整账期替换；数据库写入失败整份回滚，同来源导入串行处理。
 
-导入账户另需对应账单表 INSERT 和 bigserial 序列 USAGE 权限；TYY 还需 SELECT、DELETE 权限。仅导入操作使用可写连接；导入已提交或映射已保存而刷新失败时，UI 保留成功提示、清空旧金额，并提示重新查询。
+导入账户另需对应账单表 INSERT 和 bigserial 序列 USAGE 权限；TYY 还需 SELECT、DELETE 权限。仅导入操作使用可写连接；导入已提交而刷新失败时，UI 保留成功提示、清空旧金额，并提示重新查询。
 
 ### TYY 建表与字段
 
@@ -108,21 +110,17 @@ pnpm --filter jtokener-manager test:integration
 # 查看原始精度的收入、成本、毛利与渠道发现结果
 garage/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
   --env-file garage/jtokener-manager/.env \
-  --mapping-file /absolute/path/channel-mappings.json \
+  --channel-mappings 'myu=9,12
+me=3
+tyy=15,18' \
   billing summary --start 2026-12-09 --end 2026-12-09 --output-format json
-
-# 渠道参数为 JSON 字符串，可传 #ID 或完整原始渠道文本
-garage/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
-  --env-file garage/jtokener-manager/.env \
-  --mapping-file /absolute/path/channel-mappings.json \
-  billing mapping set --jt-channel '"#9"' --upstream myu
 
 garage/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
   --env-file garage/jtokener-manager/.env \
   billing import --channel jt --file "/path/to/usage-logs.csv" --output-format json
 ```
 
-`--upstream` 可选 `myu`、`me`、`tyy`、`unmapped`（移除映射）；缺失渠道用 `--jt-channel null`，空名称用 `--jt-channel '""'`。`--mapping-file` 覆盖 `JTM_MAPPING_FILE`；独立 CLI 未提供映射路径及 Alfred 数据目录时，查询按全部未映射处理，保存映射会明确报错。
+`--channel-mappings` 覆盖 `JTM_CHANNEL_MAPPINGS`，显式传入空字符串表示全部未映射；未传该参数时沿用环境变量。显式 `--env-file` 中也可定义带实际换行的引号字符串，已有环境变量优先，见 `.env.example`。
 
 查询也支持 `--preset today|yesterday|last7days|month`，与显式起止日期互斥；`month` 为本月 1 日至今天。JSON 报告保留 `channels` 账单来源明细，新增 `upstreams`、`jtChannels`、`unmapped`、`revenueCny`、`costCny`、`mappedProfitCny` 和可为 null 的 `profitCny`。旧的三来源相加字段 `totalCny` 已移除，调用方应按收入／成本／毛利分别读取。
 
@@ -130,7 +128,7 @@ garage/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
 
 ## 验证记录
 
-收入／成本／映射改造：构建、类型检查、20 项基础测试及 12 项 PostgreSQL 业务集成场景通过。覆盖按渠道 ID 关联、改名合并与不同 ID 隔离、旧名称映射兼容及冲突保护、多渠道归到一个上游且成本只计一次、重分配／撤销、未映射净收入为零、原始精度及退款、全日期渠道发现、映射跨进程持久化与损坏保护、实际 UI 按钮参数、保存成功但刷新失败、只读账户和脱离仓库的打包产物运行。集成验证使用合成数据；未修改真实账单或代填真实映射。Alfred 窗口的实际布局和鼠标／键盘操作仍需手动验证。
+静态映射验证覆盖：多种换行、空白、可选 #、大整数 ID、重复上游、归属冲突及行号、CLI／环境变量／显式环境文件的优先级、显式空配置、旧文件不再读取及保留原样、渠道改名合并、多个渠道共享一个成本、重分配／取消归属、未映射净收入为零、打包 UI 的变量导入与实际参数、只读账户及脱离仓库的打包产物。集成验证使用合成数据和临时 PostgreSQL。Alfred 窗口的实际布局和鼠标／键盘操作仍需手动验证。
 
 TYY CLI 示例（仓库根目录）：
 

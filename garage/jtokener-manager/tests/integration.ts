@@ -99,7 +99,8 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
     const env = {
       ...defaults,
       PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, TZ: 'America/Los_Angeles',
-      JTM_MAPPING_FILE: join(directory, 'mappings.json'), JTM_DB_ENDPOINT: `127.0.0.1:${port}`, JTM_DB_USERNAME: 'billing_reader', JTM_DB_NAME: 'postgres',
+      JTM_CHANNEL_MAPPINGS: defaults.JTM_CHANNEL_MAPPINGS ?? '',
+      JTM_DB_ENDPOINT: `127.0.0.1:${port}`, JTM_DB_USERNAME: 'billing_reader', JTM_DB_NAME: 'postgres',
     };
     const run = async (args: string[]) => JSON.parse((await execute(cli, args, { env, cwd: directory })).stdout);
     const args = ['billing', 'summary', '--start', '2026-12-09', '--end', '2026-12-09'];
@@ -155,64 +156,43 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.equal(cancelledUI.update.ids.resolveMappingsButton.hidden, false);
       assert.match(cancelledUI.update.ids.profitAmountHint.text, /Partial/);
     });
-    await t.test('many JT names share one upstream cost; remapping, unmapping and all-date discovery use the packaged UI actions', async () => {
-      const names = ['MYU "A" / 空 格', 'MYU B', 'ME C'];
+    await t.test('static multiline configuration reassigns IDs, leaves legacy names unmapped and counts each upstream cost once', async () => {
+      const names = ['#101 MYU A', '#102 MYU B', '#103 ME C'];
       await admin!.query("UPDATE jt_billing SET channel = CASE WHEN cost=1.000001 THEN $1 WHEN cost IN (2.000002,0.300001) THEN $2 ELSE $3 END WHERE log_time::date='2026-12-09'", names);
-      const before = await run([...args, '--output-format', 'json']);
-      assert.equal(before.unmapped.channelCount, 3);
-      assert.equal(before.profitCny, null);
-      const ui = JSON.parse(await readFile(join(packaged, 'ui.json'), 'utf8'));
-      const buttons = new Map<string, any>();
-      function walk(value: any): void {
-        if (!value || typeof value !== 'object') return;
-        if (value.id) buttons.set(value.id, value);
-        Object.values(value).forEach(walk);
-      }
-      walk(ui.window.root);
-      const save = async (name: string, button: string, start = '2026-12-09') => {
-        const action = buttons.get(button).events[0].action.find((action: any) => action.type === 'script');
-        const replacements: Record<string, string> = {
-          '{value:mappingChannel.selected.value}': channelKey(name),
-          '{value:startDate.text}': start, '{value:endDate.text}': '2026-12-09',
-        };
-        const actual = action.args.map((arg: string) => replacements[arg] ?? arg);
-        const result = JSON.parse((await execute(uiCli, actual, { env, cwd: directory })).stdout);
-        for (const id of controlIds) assert.equal(result.update.ids[id].enabled, true);
-        for (const id of Object.keys(result.update.ids)) assert.ok(buttons.has(id), `unknown update ID: ${id}`);
-        assert.match(result.update.ids.mappingStatus.text, /Saved:/);
-        return result;
-      };
-      await save(names[0]!, 'mapMyuButton');
-      await save(names[1]!, 'mapMyuButton');
-      const complete = await save(names[2]!, 'mapMeButton');
-      assert.equal(complete.update.ids.profitAmount.text, '¥-0.56');
-      const mapped = await run([...args]);
+      assert.equal((await run(args)).unmapped.channelCount, 3);
+      env.JTM_CHANNEL_MAPPINGS = 'myu=101,102\r\nme=#103\r\ntyy=';
+      const mapped = await run(args);
       assert.equal(mapped.upstreams[0].revenueCny, '2.700002');
-      assert.equal(mapped.upstreams[0].costCny, '2.023456'); // Cost counted once, despite two names.
+      assert.equal(mapped.upstreams[0].costCny, '2.023456');
       assert.equal(mapped.upstreams[0].profitCny, '0.676546');
       assert.equal(mapped.upstreams[1].profitCny, '-1.237550');
       assert.equal(mapped.profitCny, '-0.561004');
-      await save(names[0]!, 'mapMeButton');
-      const reassigned = await run([...args]);
+      const complete = await run([...args, '--output-format', 'ui']);
+      assert.equal(complete.update.ids.profitAmount.text, '¥-0.56');
+      const reassigned = await run([...args, '--channel-mappings', 'myu=102\nme=101,103']);
       assert.equal(reassigned.upstreams[0].revenueCny, '1.700001');
       assert.equal(reassigned.upstreams[1].revenueCny, '1.005000');
       assert.equal(reassigned.profitCny, '-0.561004');
-      const unmapped = await save(names[0]!, 'unmapButton');
+      const unmapped = await run([...args, '--channel-mappings', 'myu=102\nme=103', '--output-format', 'ui']);
       assert.equal(unmapped.update.ids.profitAmount.text, '—');
       assert.equal(unmapped.update.ids.resolveMappingsButton.hidden, false);
-      assert.match(unmapped.update.ids.profitAmountHint.text, /Partial/);
-      assert.equal((await run([...args])).unmapped.revenueCny, '1.000001');
-      const savedWithoutRefresh = await save(names[0]!, 'mapMyuButton', 'invalid');
-      assert.equal(savedWithoutRefresh.update.ids.totalAmount.text, '—');
-      assert.match(savedWithoutRefresh.update.ids.status.text, /Mapping saved/);
-      const empty = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01']);
+      assert.match(unmapped.update.ids.status.text, /Workflow Configuration/);
+      const blank = await run([...args, '--channel-mappings', '']);
+      assert.equal(blank.unmapped.channelCount, 3);
+      const empty = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--channel-mappings', 'myu=101,999']);
       assert.equal(empty.profitCny, '0.0000');
-      assert.ok(empty.jtChannels.some((row: any) => row.name === names[0] && row.upstream === 'myu'));
-      assert.ok(empty.jtChannels.some((row: any) => row.name === null)); // Historical unmapped names remain discoverable.
-      const beforeInvalid = await readFile(env.JTM_MAPPING_FILE, 'utf8');
-      const invalid = JSON.parse((await execute(uiCli, ['billing', 'mapping', 'set', '--jt-channel', '__select__', '--upstream', 'me', '--output-format', 'ui'], { env })).stdout);
-      assert.match(invalid.update.ids.mappingStatus.text, /Select a JT channel/);
-      assert.equal(await readFile(env.JTM_MAPPING_FILE, 'utf8'), beforeInvalid);
+      assert.ok(empty.jtChannels.some((row: any) => row.channelId === '999' && row.upstream === 'myu' && row.records === '0'));
+      assert.ok(empty.jtChannels.some((row: any) => row.name === null && row.upstream === null));
+      const invalid = JSON.parse((await execute(uiCli, [...args, '--channel-mappings', 'myu=101\nme=00101', '--output-format', 'ui'], { env, cwd: directory })).stdout);
+      assert.match(invalid.update.ids.status.text, /Channel mappings line 2/);
+      assert.equal(invalid.update.ids.totalAmount.text, '—');
+      assert.equal(invalid.update.ids.mappingChannel.items.length, 1);
+      // Old file settings are ignored, and the file stays untouched.
+      const legacy = join(directory, 'legacy.json');
+      await writeFile(legacy, '{invalid legacy file');
+      const withLegacy = JSON.parse((await execute(cli, args, { env: { ...env, JTM_MAPPING_FILE: legacy }, cwd: directory })).stdout);
+      assert.equal(withLegacy.profitCny, '-0.561004');
+      assert.equal(await readFile(legacy, 'utf8'), '{invalid legacy file');
     });
     await t.test('bundled UI actions execute their real argv, restore controls and target existing IDs', async () => {
       const ui = JSON.parse(await readFile(join(packaged, 'ui.json'), 'utf8'));
@@ -240,7 +220,14 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.ok(connection, 'Keyword must connect to the Alfred UI');
       const uiObject = definition.objects.find((object: any) => object.uid === connection.destinationuid);
       assert.equal(uiObject.config.path, 'jtokener-manager.alfredui');
-      assert.ok(scripts.length > 4);
+      assert.ok(scripts.length >= 4);
+      assert.deepEqual(ui.variablesconfig.JTM_CHANNEL_MAPPINGS, { src: 'variable', scriptenv: true });
+      assert.equal(ui.variablesconfig.JTM_MAPPING_FILE, undefined);
+      for (const id of ['mapMyuButton', 'mapMeButton', 'mapTyyButton', 'unmapButton']) assert.ok(!components.has(id));
+      const mappingConfig = definition.userconfigurationconfig.find((entry: any) => entry.variable === 'JTM_CHANNEL_MAPPINGS');
+      assert.equal(mappingConfig.type, 'textarea');
+      assert.equal(mappingConfig.config.default, '');
+      assert.equal(mappingConfig.label, 'Channel mappings');
       const failed = JSON.parse(JSON.stringify(reportFailed('Example failure')));
       for (const id of Object.keys(failed.update.ids)) assert.ok(components.has(id));
       for (const script of scripts.filter(script => script.args[1] === 'summary')) {
@@ -436,11 +423,8 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       const result = JSON.parse((await execute(uiCli, actualArgs, { env: importEnv, cwd: directory })).stdout);
       assert.match(result.update.ids.importStatus.text, /TYY 202701: replaced 0 old records with 2/);
       assert.equal(result.update.ids.tyy_cost.text, '¥16.40');
-      const mapping = components.get('mapTyyButton').events[0].action.find((a: any) => a.type === 'script');
-      values['{value:mappingChannel.selected.value}'] = JSON.stringify('#55 TYY');
-      const mapArgs = mapping.args.map((arg: string) => values[arg] ?? arg);
-      const mapped = JSON.parse((await execute(uiCli, mapArgs, { env, cwd: directory })).stdout);
-      assert.match(mapped.update.ids.mappingStatus.text, /TYY/);
+      const mapped = JSON.parse((await execute(uiCli, ['billing', 'summary', '--start', '2027-01-02', '--end', '2027-01-02', '--output-format', 'ui'], { env: { ...env, JTM_CHANNEL_MAPPINGS: 'tyy=55' }, cwd: directory })).stdout);
+      assert.ok(mapped.update.ids.mappingChannel.items.some((item: any) => item.text.includes('#55 TYY → TYY')));
       for (const id of Object.keys(result.update.ids)) assert.ok(components.has(id), id);
       const invalid = JSON.parse((await execute(uiCli, ['billing', 'inspect-csv', '--channel', 'tyy', '--file', '/missing', '--output-format', 'ui'], { env })).stdout);
       assert.match(invalid.update.ids.importStatus.text, /Unable to read/);
@@ -462,20 +446,18 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       assert.deepEqual(before.jtChannels.find((row: any) => row.channelId === '9'), {
         channelId: '9', name: '#9 Renamed', records: '2', lastSeen: '2026-12-20 11:00:00', upstream: null,
       });
-      // The bundled CLI accepts an old name and saves only the stable ID.
-      await run(['billing', 'mapping', 'set', '--jt-channel', JSON.stringify('#9 To 文本模型'), '--upstream', 'myu']);
-      const mapped = await run(summaryArgs);
+      const mapped = await run([...summaryArgs, '--channel-mappings', 'myu=9']);
       assert.equal(mapped.upstreams[0].revenueCny, '0.750000');
       assert.equal(mapped.upstreams[0].revenueRecords, '2');
       assert.equal(mapped.unmapped.channelCount, 1);
       assert.equal(mapped.unmapped.revenueCny, '0.500000');
-      const uiResult = await run([...summaryArgs, '--output-format', 'ui']);
+      const uiResult = await run([...summaryArgs, '--channel-mappings', 'myu=9', '--output-format', 'ui']);
       const items = uiResult.update.ids.mappingChannel.items.filter((item: any) => item.value === channelKey('#9'));
       assert.equal(items.length, 1);
       assert.match(items[0].text, /#9 Renamed → MYU · 2 records/);
       const stored = await admin!.query("SELECT channel FROM jt_billing WHERE request_id='id-old'");
       assert.equal(stored.rows[0].channel, '#9 To 文本模型');
-      assert.ok(JSON.parse(await readFile(env.JTM_MAPPING_FILE, 'utf8')).mappings.some((row: any) => row.channel === '#9'));
+
     });
     await t.test('empty UI results are explicit and database failures clear stale amounts without exposing connection details', async () => {
       const empty = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);

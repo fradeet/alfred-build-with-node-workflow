@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
+import { parseChannelMappings, type ChannelMapping } from './mappings.ts';
 import { InputError } from './dates.ts';
 
 export const workflowDatabaseVariables = ['JTM_DB_ENDPOINT', 'JTM_DB_USERNAME', 'JTM_DB_PASSWORD', 'JTM_DB_NAME'] as const;
-export const workflowMappingVariables = ['JTM_MAPPING_FILE', 'alfred_workflow_data'] as const;
+export const workflowMappingVariables = ['JTM_CHANNEL_MAPPINGS'] as const;
 
 const requiredDatabaseSettings = 'Complete Database IP:Port and Database Username in Workflow Configuration.';
 const invalidEndpoint = 'Set Database IP:Port to a host and port without a protocol or database path.';
@@ -63,4 +64,8 @@ export function loadDatabaseUrl(envFile?: string, environment = process.env): st
   const result = databaseUrlSchema.safeParse(settings.DB_URL);
   if (!result.success) throw new InputError(invalidDatabaseUrl);
   return result.data;
+}
+
+export function loadChannelMappings(envFile?: string, explicit?: string, environment = process.env): ChannelMapping[] {
+  return parseChannelMappings(explicit ?? loadEnvironment(envFile, environment).JTM_CHANNEL_MAPPINGS ?? '');
 }

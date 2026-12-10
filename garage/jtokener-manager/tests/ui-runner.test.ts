@@ -41,9 +41,6 @@ test('missing output, runtime crashes and timeouts all restore UI controls', asy
     assert.match(response.update.ids.status.text, /timed out/);
     assert.equal(response.update.ids.totalAmount.text, '—');
     for (const id of controlIds) assert.equal(response.update.ids[id].enabled, true);
-    const mapping = JSON.parse(JSON.stringify(await runUICommand(script, ['billing', 'mapping', 'set'], 100)));
-    assert.match(mapping.update.ids.mappingStatus.text, /timed out/);
-    assert.equal(mapping.update.ids.profitAmount.text, '—');
-    for (const id of controlIds) assert.equal(mapping.update.ids[id].enabled, true);
+
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

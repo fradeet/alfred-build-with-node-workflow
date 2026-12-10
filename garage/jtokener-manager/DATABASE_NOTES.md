@@ -23,7 +23,7 @@ TYY 不去重；UI 先选择文件，再从 Billing period 下拉框选单个账
 
 成本直接汇总应付金额，不重复扣优惠，不按账期替代消费日期。样例 202612 的消费实际在 11 月，91 条应付合计 ¥1047.004225。仅接受已核对的「消费-使用」，其他账单类型先拒绝。规格保留原文；无请求级 ID，不做请求级配对。
 
-JT 到 TYY 的归属沿用本地渠道 ID 映射，支持 Assign to TYY。数据库未迁移时原有查询仍可用，TYY 返回零记录。迁移、权限和 CLI 示例见 README。
+JT 到 TYY 的归属在 Workflow Configuration 的 Channel mappings 中静态配置，例如 `tyy=15,18`。数据库未迁移时原有查询仍可用，TYY 返回零记录。迁移、权限和 CLI 示例见 README。
 
 ## 3. 导入方法
 
@@ -52,7 +52,7 @@ perl -CSD -pe 's/\x{FEFF}//; s/[\x{FFE5}\x{A5}]//g' /path/to/jtokener_usage-logs
 
 ## 4. 数据语义与对账注意（重点）
 
-四张表是四个账单来源：`jt_billing` 为对外计费收入，`myu_billing`、`me_billing`、`tyy_billing` 为上游成本；导入的上游记录全部来自 JT 调用。`jt_billing.channel` 保留原始文本，例如 `#9 To 文本模型`；查询时提取开头的数字 ID `9`，按 ID 手动映射到 MYU、ME 或 TYY。同一 ID 改名后沿用映射，多个 ID 可以共用一个上游；没有 ID 的历史字段仍按完整名称匹配。映射保存在 Alfred 本地数据文件（ID 规范标识为 `#9`），不新增数据库列或表，也不改写原始账单。历史账单无需重新导入。
+四张表是四个账单来源：`jt_billing` 为对外计费收入，`myu_billing`、`me_billing`、`tyy_billing` 为上游成本；导入的上游记录全部来自 JT 调用。`jt_billing.channel` 保留原始文本，例如 `#9 To 文本模型`；查询时提取开头的数字 ID `9`，按 ID 手动映射到 MYU、ME 或 TYY。同一 ID 改名后沿用映射，多个 ID 可以共用一个上游；没有 ID 的历史字段保持未映射。映射由 Alfred Workflow Configuration 的多行 `JTM_CHANNEL_MAPPINGS` 静态配置，每行 `myu=9,12`、`me=3` 或 `tyy=15,18`，仅支持数字渠道 ID，未配置或没有 ID 的历史名称保持未映射。UI 的 View mappings… 只查看映射，修改配置后重新打开窗口。旧 JSON 文件不再读取或写入，配置不按数据库自动隔离。映射变化不改写账单，历史账单无需重新导入。
 
 报表按上游展示 JT 净收入、上游净成本及两者之差（毛利），成本每个上游只汇总一次，四张表的净额不能相加作为总支出。当前区间存在未映射 JT 记录时，整体毛利为空；未映射收入单列。具体映射和缺失数据处理见 [README](README.md#渠道映射)。
 

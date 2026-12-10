@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { JSONActions } from 'alfred-ui-types/schema';
-import { importFailed, mappingFailed, reportFailed } from './feedback.ts';
+import { importFailed, reportFailed } from './feedback.ts';
 
 const execute = promisify(execFile);
 
@@ -27,9 +27,8 @@ export async function runUICommand(script: string, args: string[], timeout = 450
     } catch { /* A crashed CLI may return no JSON at all. */ }
   }
   const isImport = args.some((arg, index) => arg === 'billing' && ['import', 'inspect-csv'].includes(args[index + 1] ?? ''));
-  const isMapping = args.some((arg, index) => arg === 'billing' && args[index + 1] === 'mapping');
   const message = timedOut
     ? 'The operation timed out. Check database access and try again.'
     : 'The operation could not finish. Check the workflow runtime and try again.';
-  return isMapping ? mappingFailed(message) : isImport ? importFailed(message) : reportFailed(message);
+  return isImport ? importFailed(message) : reportFailed(message);
 }

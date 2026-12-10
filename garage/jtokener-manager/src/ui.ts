@@ -1,5 +1,5 @@
 import type { Action, ChildConstraints, JSONActions, Label, SchemaAlfredUI, ViewFor } from 'alfred-ui-types/schema';
-import { importStarted, loading, mappingStarted, csvInspectStarted, csvSourceChanged } from './feedback.ts';
+import { importStarted, loading, csvInspectStarted, csvSourceChanged } from './feedback.ts';
 import type { Preset } from './dates.ts';
 import { workflowDatabaseVariables, workflowMappingVariables } from './config.ts';
 
@@ -100,20 +100,11 @@ const mappingControls = {
         {
           type: 'picker', id: 'mappingChannel', selected: '__select__',
           items: [{ text: 'Select a JT channel…', value: '__select__' }],
-          constraints: { size: { width: 320 } }, accessibility: { label: 'JT channel and its current upstream mapping' },
+          constraints: { size: { width: 720 } }, accessibility: { label: 'JT channel and its current upstream mapping' },
         },
-        ...([['myu', 'Assign to MYU', 'mapMyuButton'], ['me', 'Assign to ME', 'mapMeButton'], ['tyy', 'Assign to TYY', 'mapTyyButton'], ['unmapped', 'Unmap', 'unmapButton']] as const)
-          .map(([upstream, text, id]) => ({
-            type: 'button', id, text, events: [{ triggers: 'actioned', action: [
-              { type: 'json', src: mappingStarted() },
-              { type: 'script', src: 'scripts/ui.mjs', async: true,
-                args: ['billing', 'mapping', 'set', '--jt-channel', '{value:mappingChannel.selected.value}', '--upstream', upstream,
-                  '--start', '{value:startDate.text}', '--end', '{value:endDate.text}', '--output-format', 'ui'] },
-            ] }],
-          } as const)),
       ],
     },
-    label('All imported dates · Matched by channel ID (#number) · Names without IDs use exact matching.', {
+    label('Edit Channel mappings in Workflow Configuration, then reopen this window. One upstream per line: myu=9,12 · me=3 · tyy=15.', {
       id: 'mappingStatus', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap',
     }),
     { ...panelButton('Done'), constraints: leftAligned },
@@ -181,11 +172,11 @@ export const ui = {
         totals,
         { type: 'view', layout: 'border', spacing: 12, components: [
           { ...label('Loading…', { id: 'status', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }), constraints: { region: 'centre' } },
-          { ...panelButton('Resolve mappings…', 'mappingPanel'), id: 'resolveMappingsButton', hidden: true, constraints: { region: 'right' } },
+          { ...panelButton('View mappings…', 'mappingPanel'), id: 'resolveMappingsButton', hidden: true, constraints: { region: 'right' } },
         ] },
         reportTable,
         { type: 'view', layout: 'inline', spacing: 8, constraints: leftAligned, components: [
-          panelButton('Manage mappings…', 'mappingPanel'),
+          panelButton('View mappings…', 'mappingPanel'),
           panelButton('Import data…', 'importPanel'),
           panelButton('Calculation details', 'detailsPanel'),
         ] },
