@@ -26,7 +26,7 @@ export async function runUICommand(script: string, args: string[], timeout = 450
       if (response && typeof response.update?.ids === 'object' && response.update.ids !== null) return response;
     } catch { /* A crashed CLI may return no JSON at all. */ }
   }
-  const isImport = args.some((arg, index) => arg === 'billing' && args[index + 1] === 'import');
+  const isImport = args.some((arg, index) => arg === 'billing' && ['import', 'inspect-csv'].includes(args[index + 1] ?? ''));
   const isMapping = args.some((arg, index) => arg === 'billing' && args[index + 1] === 'mapping');
   const message = timedOut
     ? 'The operation timed out. Check database access and try again.'

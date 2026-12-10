@@ -113,3 +113,28 @@ test('all source schemas report the record and field without exposing rejected v
     });
   }
 });
+
+test('TYY accepts selected columns or full exports and preserves identical hourly rows without deduplication', () => {
+  const row = csvRecord('tyy');
+  const selected = csvText('tyy', [row, row]);
+  const parsed = parseBillingCsv('tyy', selected);
+  if (parsed.channel !== 'tyy') throw new Error();
+  assert.equal(parsed.rows.length, 2);
+  assert.equal(parsed.rows[0]!.billing_period, '202612');
+  assert.equal(parsed.rows[0]!.usage_start, '2026-11-30 19:00:00');
+  assert.equal(parsed.rows[0]!.usage_end, '2026-11-30 19:59:59');
+  assert.equal(parsed.rows[0]!.specification, row['规格']);
+  assert.equal(parsed.rows[0]!.payable_amount, '8.200000');
+  assert.equal(parsed.rows[0]!.discount_amount, '-1.800000');
+  const extra = { ...row, '用户邮箱': 'not-stored', '资源包抵扣量': '0' };
+  assert.deepEqual(parseBillingCsv('tyy', csvText('tyy', [extra, extra], [...Object.keys(extra)].reverse())), parsed);
+  for (const overrides of [
+    { '账期': '202613' }, { '消费时间': '2026-11-30 20:00:00 - 2026-11-30 19:59:59' },
+    { '消费时间': '2026-02-30 00:00:00 - 2026-02-30 01:00:00' },
+    { '应付金额': '1.0000001' }, { '使用量': '1e4' }, { '使用时长': 'NaN' },
+    { '账单类型': 'unrecognized-type' },
+  ]) {
+    assert.throws(() => parseBillingCsv('tyy', csvText('tyy', [{ ...row, ...overrides }])), /CSV record 1/);
+  }
+  assert.throws(() => parseBillingCsv('tyy', csvText('tyy', [row], csvHeaders.tyy.slice(1))), /headers do not match/);
+});

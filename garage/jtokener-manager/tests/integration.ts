@@ -40,6 +40,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
     await execute('pg_ctl', ['-D', cluster, '-l', join(directory, 'server.log'), '-o', `-F -h 127.0.0.1 -p ${port} -k ${directory}`, '-w', 'start']);
     started = true;
     admin = new Pool({ connectionString: url, max: 1 });
+    await admin.query(await readFile(new URL('../migrations/001-tyy-billing.sql', import.meta.url), 'utf8'));
     await admin.query(`
       CREATE TABLE public.jt_billing (
         id bigserial PRIMARY KEY, log_time timestamp, type text, username text, token_name text, group_name text,
@@ -83,6 +84,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       GRANT CONNECT ON DATABASE postgres TO billing_importer;
       GRANT USAGE ON SCHEMA public TO billing_importer;
       GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA public TO billing_importer;
+      GRANT DELETE ON public.tyy_billing TO billing_importer;
       GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO billing_importer;
     `);
     const readerUrl = url.replace('workflow_test@', 'billing_reader@');
@@ -102,6 +104,16 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
     const run = async (args: string[]) => JSON.parse((await execute(cli, args, { env, cwd: directory })).stdout);
     const args = ['billing', 'summary', '--start', '2026-12-09', '--end', '2026-12-09'];
     let report: BillingReport;
+    await t.test('existing reports remain usable before the TYY migration', async () => {
+      await admin!.query('ALTER TABLE tyy_billing RENAME TO tyy_billing_pending');
+      try {
+        const report = await queryBilling(readerUrl, { start: '2026-12-09', end: '2026-12-09' });
+        assert.equal(report.revenueCny, '2.705001');
+        assert.equal(report.channels.find(row => row.channel === 'tyy')!.records, '0');
+      } finally {
+        await admin!.query('ALTER TABLE tyy_billing_pending RENAME TO tyy_billing');
+      }
+    });
     await t.test('exact totals, subsecond end boundary and status-independent ME cost', async () => {
       report = await run([...args, '--output-format', 'json']);
       assert.deepEqual(report.range, { start: '2026-12-09', end: '2026-12-09' });
@@ -113,12 +125,13 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         { channel: 'jt', records: '4', refundRecords: '1', consumedCny: '3.005002', refundedCny: '0.300001', netCny: '2.705001', credits: null },
         { channel: 'myu', records: '2', refundRecords: '1', consumedCny: '2.123456', refundedCny: '0.100000', netCny: '2.023456', credits: null },
         { channel: 'me', records: '4', refundRecords: '2', consumedCny: '1.242549', refundedCny: '0', netCny: '1.242549', credits: '125.51' },
+        { channel: 'tyy', records: '0', refundRecords: '0', consumedCny: '0', refundedCny: '0', netCny: '0', credits: null },
       ]);
     });
-    await t.test('empty range returns three zero rows and negative refund-only ranges survive', async () => {
+    await t.test('empty range returns four zero rows and negative refund-only ranges survive', async () => {
       const empty = await queryBilling(readerUrl, { start: '2027-01-01', end: '2027-01-01' });
       assert.equal(Number(empty.revenueCny), 0);
-      assert.equal(empty.channels.length, 3);
+      assert.equal(empty.channels.length, 4);
       for (const row of empty.channels) assert.equal(row.records, '0');
       const emptyUI = await run(['billing', 'summary', '--start', '2027-01-01', '--end', '2027-01-01', '--output-format', 'ui']);
       assert.equal(emptyUI.update.ids.profitAmount.text, '—');
@@ -317,7 +330,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         Object.values(value).forEach(walk);
       }
       walk(ui.window.root);
-      assert.deepEqual(components.get('importChannel').items.map((item: any) => item.value), ['jt', 'myu', 'me']);
+      assert.deepEqual(components.get('importChannel').items.map((item: any) => item.value), ['jt', 'myu', 'me', 'tyy']);
       const dialog = importButton.events[0].action.src.opendialog;
       assert.equal(dialog.multiselect, false);
       assert.equal(dialog.setvariable, 'import_file');
@@ -330,7 +343,14 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         '{value:importChannel.selected.value}': 'jt', '{var:import_file}': file,
         '{value:startDate.text}': '2026-12-09', '{value:endDate.text}': '2026-12-09',
       };
-      const actualArgs = callback.args.map((arg: string) => replacements[arg] ?? arg);
+      const inspectArgs = callback.args.map((arg: string) => replacements[arg] ?? arg);
+      const preview = JSON.parse((await execute(uiCli, inspectArgs, { env, cwd: directory })).stdout);
+      assert.equal(preview.variables.import_ready_file, file);
+      assert.equal(preview.update.ids.importPeriod.selected, 'all');
+      replacements['{var:import_ready_file}'] = preview.variables.import_ready_file;
+      replacements['{value:importPeriod.selected.value}'] = 'all';
+      const submit = components.get('importConfirmButton').events[0].action.find((action: any) => action.type === 'script');
+      const actualArgs = submit.args.map((arg: string) => replacements[arg] ?? arg);
       const importEnv = { ...env, JTM_DB_USERNAME: 'billing_importer' };
       const result = JSON.parse((await execute(uiCli, actualArgs, { env: importEnv, cwd: directory })).stdout);
       assert.match(result.update.ids.importStatus.text, /imported 1 of 1/);
@@ -346,6 +366,86 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
       const failed = JSON.parse((await execute(uiCli, actualArgs, { env, cwd: directory })).stdout);
       assert.match(failed.update.ids.importStatus.text, /CSV import failed/);
       for (const id of controlIds) assert.equal(failed.update.ids[id].enabled, true);
+    });
+    await t.test('TYY replaces one period, preserves identical rows, maps revenue and rolls back later failures', async () => {
+      const file = join(directory, 'tyy periods.csv');
+      const record = csvRecord('tyy');
+      const other = csvRecord('tyy', { '账期': '202611', '应付金额': '2.500000' });
+      await writeFile(file, csvText('tyy', [record, record, other]));
+      await assert.rejects(importBillingCsv(writerUrl, 'tyy', file), /Select a TYY billing period/);
+      await assert.rejects(importBillingCsv(writerUrl, 'tyy', file, '202610'), /no records/);
+      assert.deepEqual(await importBillingCsv(writerUrl, 'tyy', file, '202612'), {
+        channel: 'tyy', billingPeriod: '202612', records: 2, inserted: 2, skipped: 0, replaced: 0,
+      });
+      const repeated = await importBillingCsv(writerUrl, 'tyy', file, '202612');
+      assert.equal(repeated.replaced, 2);
+      assert.equal(repeated.inserted, 2);
+      await importBillingCsv(writerUrl, 'tyy', file, '202611');
+      const summary = await queryBilling(readerUrl, { start: '2026-11-30', end: '2026-11-30' });
+      assert.equal(summary.channels.find(row => row.channel === 'tyy')!.netCny, '18.900000');
+      assert.equal(summary.channels.find(row => row.channel === 'tyy')!.records, '3');
+      const december = await queryBilling(readerUrl, { start: '2026-12-01', end: '2026-12-31' });
+      assert.equal(december.channels.find(row => row.channel === 'tyy')!.records, '0');
+      await admin!.query("INSERT INTO jt_billing (log_time,type,channel,cost) VALUES ('2026-11-30 19:00:00','消耗','#55 TYY',30)");
+      const mapped = await queryBilling(readerUrl, { start: '2026-11-30', end: '2026-11-30' }, [{ channel: '#55', upstream: 'tyy' }]);
+      assert.equal(mapped.upstreams.find(row => row.upstream === 'tyy')!.profitCny, '11.100000');
+      assert.equal(mapped.profitCny, '11.100000');
+      const stored = await admin!.query("SELECT specification, usage_quantity FROM tyy_billing WHERE billing_period='202612'");
+      assert.equal(stored.rows[0].specification, record['规格']);
+      assert.equal(stored.rows[0].usage_quantity, '250.125000');
+      // A failure in batch two restores both the old period and batch one.
+      await admin!.query("ALTER TABLE tyy_billing ADD CONSTRAINT reject_tyy_test CHECK (resource_name <> 'reject-import')");
+      const failing = Array.from({ length: 251 }, (_, i) => csvRecord('tyy', { '资源名称': i === 250 ? 'reject-import' : '-' }));
+      await writeFile(file, csvText('tyy', failing));
+      await assert.rejects(importBillingCsv(writerUrl, 'tyy', file, '202612'));
+      const counts = await admin!.query('SELECT billing_period,count(*) FROM tyy_billing GROUP BY billing_period ORDER BY billing_period');
+      assert.deepEqual(counts.rows, [{ billing_period: '202611', count: '1' }, { billing_period: '202612', count: '2' }]);
+      await admin!.query('ALTER TABLE tyy_billing DROP CONSTRAINT reject_tyy_test');
+      await writeFile(file, csvText('tyy', [record]));
+      await assert.rejects(importBillingCsv(readerUrl, 'tyy', file, '202612'));
+      const concurrent = await Promise.all([importBillingCsv(writerUrl, 'tyy', file, '202612'), importBillingCsv(writerUrl, 'tyy', file, '202612')]);
+      assert.equal(concurrent[1]!.replaced, 1);
+      assert.equal((await admin!.query("SELECT count(*) FROM tyy_billing WHERE billing_period='202612'")).rows[0].count, '1');
+    });
+    await t.test('TYY file inspection supplies actual periods to the UI import and mapping actions', async () => {
+      const definition = JSON.parse(await readFile(join(packaged, 'ui.json'), 'utf8'));
+      const components = new Map<string, any>();
+      function walk(value: any): void {
+        if (!value || typeof value !== 'object') return;
+        if (value.id) components.set(value.id, value);
+        Object.values(value).forEach(walk);
+      }
+      walk(definition.window.root);
+      const file = join(directory, 'tyy UI.csv');
+      const record = csvRecord('tyy', { '账期': '202701', '消费时间': '2027-01-02 01:00:00 - 2027-01-02 01:59:59' });
+      await writeFile(file, csvText('tyy', [record, record, csvRecord('tyy', { '账期': '202702' })]));
+      const values: Record<string, string> = {
+        '{var:import_file}': file, '{value:importChannel.selected.value}': 'tyy',
+        '{value:startDate.text}': '2027-01-02', '{value:endDate.text}': '2027-01-02',
+      };
+      const dialog = components.get('importButton').events[0].action.src.opendialog;
+      const callback = dialog.action.find((a: any) => a.type === 'script');
+      const inspectArgs = callback.args.map((arg: string) => values[arg] ?? arg);
+      const preview = JSON.parse((await execute(uiCli, inspectArgs, { env, cwd: directory })).stdout);
+      assert.deepEqual(preview.update.ids.importPeriod.items.map((i: any) => i.value), ['202702', '202701']);
+      values['{var:import_ready_file}'] = preview.variables.import_ready_file;
+      values['{value:importPeriod.selected.value}'] = '202701';
+      const submit = components.get('importConfirmButton').events[0].action.find((a: any) => a.type === 'script');
+      const actualArgs = submit.args.map((arg: string) => values[arg] ?? arg);
+      const importEnv = { ...env, JTM_DB_USERNAME: 'billing_importer' };
+      const result = JSON.parse((await execute(uiCli, actualArgs, { env: importEnv, cwd: directory })).stdout);
+      assert.match(result.update.ids.importStatus.text, /TYY 202701: replaced 0 old records with 2/);
+      assert.equal(result.update.ids.tyy_cost.text, '¥16.40');
+      const mapping = components.get('mapTyyButton').events[0].action.find((a: any) => a.type === 'script');
+      values['{value:mappingChannel.selected.value}'] = JSON.stringify('#55 TYY');
+      const mapArgs = mapping.args.map((arg: string) => values[arg] ?? arg);
+      const mapped = JSON.parse((await execute(uiCli, mapArgs, { env, cwd: directory })).stdout);
+      assert.match(mapped.update.ids.mappingStatus.text, /TYY/);
+      for (const id of Object.keys(result.update.ids)) assert.ok(components.has(id), id);
+      const invalid = JSON.parse((await execute(uiCli, ['billing', 'inspect-csv', '--channel', 'tyy', '--file', '/missing', '--output-format', 'ui'], { env })).stdout);
+      assert.match(invalid.update.ids.importStatus.text, /Unable to read/);
+      // Keep later empty-range scenarios isolated from these synthetic imports.
+      await admin!.query("DELETE FROM tyy_billing WHERE billing_period IN ('202701','202702')");
     });
     await t.test('CSV channel IDs join across renames, retain original text and stay distinct from other IDs', async () => {
       const file = join(directory, 'channel-ids.csv');

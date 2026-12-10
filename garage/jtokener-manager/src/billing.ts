@@ -4,8 +4,8 @@ import { createDatabase } from './database.ts';
 import { subtractDecimals, sumDecimals } from './money.ts';
 import { channelId, channelKey, normalizeMappings, upstreams, type ChannelMapping, type Upstream } from './mappings.ts';
 
-// CSV sources, not three additive spending channels: JT is revenue.
-export const channels = ['jt', 'myu', 'me'] as const;
+// CSV sources: JT is revenue; the remaining sources are upstream costs.
+export const channels = ['jt', 'myu', 'me', 'tyy'] as const;
 export type Channel = typeof channels[number];
 export interface ChannelSummary {
   channel: Channel;
@@ -57,7 +57,8 @@ export async function queryBilling(databaseUrl: string, range: DateRange, mappin
     // Discovery spans all dates. Both SELECTs share a read-only repeatable-read
     // snapshot, so an import cannot appear in one result but not the other.
     const { rows, discovered } = await db.transaction().setIsolationLevel('repeatable read').execute(async tx => {
-      const rows = await tx.selectFrom('jt_billing')
+      const { rows: [table] } = await sql<{ available: boolean }>`select to_regclass('public.tyy_billing') is not null as available`.execute(tx);
+      let query = tx.selectFrom('jt_billing')
         .select(eb => [
           sql<Channel>`'jt'`.as('source'), 'channel',
           eb.fn.countAll<string>().as('records'),
@@ -86,8 +87,18 @@ export async function queryBilling(databaseUrl: string, range: DateRange, mappin
             sql<string>`${eb.fn.coalesce(eb.fn.sum<string>('total_cost'), zero)} * 0.0099`.as('consumed'),
             zero.as('refunded'), eb.fn.coalesce(eb.fn.sum<string>('total_cost'), zero).as('credits'),
           ])
-          .where('cost_time', '>=', start).where('cost_time', '<', end))
-        .execute();
+          .where('cost_time', '>=', start).where('cost_time', '<', end));
+      if (table!.available) {
+        query = query.unionAll(tx.selectFrom('tyy_billing').select(eb => [
+          sql<Channel>`'tyy'`.as('source'), sql<string>`null::text`.as('channel'),
+          eb.fn.countAll<string>().as('records'),
+          eb.fn.countAll<string>().filterWhere('payable_amount', '<', '0').as('refund_records'),
+          eb.fn.coalesce(eb.fn.sum<string>('payable_amount').filterWhere('payable_amount', '>=', '0'), zero).as('consumed'),
+          sql<string>`-${eb.fn.coalesce(eb.fn.sum<string>('payable_amount').filterWhere('payable_amount', '<', '0'), zero)}`.as('refunded'),
+          sql<string | null>`null::numeric`.as('credits'),
+        ]).where('usage_start', '>=', start).where('usage_start', '<', end));
+      }
+      const rows = await query.execute();
       const discovered = await tx.selectFrom('jt_billing')
         .select(eb => ['channel', eb.fn.countAll<string>().as('records'),
           sql<string>`max(log_time)::text`.as('last_seen')])

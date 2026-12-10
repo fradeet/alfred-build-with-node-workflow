@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { InputError } from './dates.ts';
 import { z } from 'zod';
 
-export const upstreams = ['myu', 'me'] as const;
+export const upstreams = ['myu', 'me', 'tyy'] as const;
 export type Upstream = typeof upstreams[number];
 const channelSchema = z.string().nullable();
 const channelMappingSchema = z.object({ channel: channelSchema, upstream: z.enum(upstreams) });

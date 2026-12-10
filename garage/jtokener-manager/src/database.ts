@@ -5,6 +5,28 @@ import { Pool } from 'pg';
 // decimal text by pg; never register a floating-point parser for these values.
 type Imported<T, Input = T> = ColumnType<T, Input, never>;
 interface Database {
+  tyy_billing: {
+    billing_period: Imported<string>;
+    bill_type: Imported<string>;
+    list_price: Imported<string>;
+    discount_amount: Imported<string>;
+    payable_amount: Imported<string>;
+    payment_type: Imported<string>;
+    product_name: Imported<string>;
+    billing_mode: Imported<string>;
+    resource_id: Imported<string>;
+    resource_name: Imported<string>;
+    specification: Imported<string>;
+    usage_start: Imported<Date, string>;
+    usage_end: Imported<Date, string>;
+    transaction_time: Imported<Date, string>;
+    usage_type: Imported<string>;
+    usage_duration: Imported<string>;
+    usage_quantity: Imported<string>;
+    unit_price: Imported<string>;
+    billing_unit: Imported<string>;
+    order_no: Imported<string>;
+  };
   jt_billing: {
     log_time: Imported<Date, string>;
     type: Imported<string>;
@@ -55,6 +77,7 @@ interface Database {
 export type JtBillingInsert = Insertable<Database['jt_billing']>;
 export type MyuBillingInsert = Insertable<Database['myu_billing']>;
 export type MeBillingInsert = Insertable<Database['me_billing']>;
+export type TyyBillingInsert = Insertable<Database['tyy_billing']>;
 
 export function createDatabase(databaseUrl: string, { readOnly = true } = {}): Kysely<Database> {
   return new Kysely<Database>({

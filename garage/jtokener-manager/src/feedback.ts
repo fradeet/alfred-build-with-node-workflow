@@ -1,3 +1,5 @@
+import { basename } from 'node:path';
+import type { Channel } from './billing.ts';
 import type { ComponentUpdate, JSONActions } from 'alfred-ui-types/schema';
 import { type BillingReport } from './billing.ts';
 import { formatCny, formatDecimal } from './money.ts';
@@ -7,13 +9,13 @@ import { channelKey, channelName } from './mappings.ts';
 
 export const controlIds = [
   'startDate', 'endDate', 'queryButton', 'todayButton', 'yesterdayButton', 'last7daysButton', 'monthButton',
-  'importChannel', 'importButton', 'mappingChannel', 'mapMyuButton', 'mapMeButton', 'unmapButton',
+  'importChannel', 'importButton', 'importPeriod', 'importConfirmButton', 'mappingChannel', 'mapMyuButton', 'mapMeButton', 'mapTyyButton', 'unmapButton',
 ] as const;
 
 function controls(enabled: boolean): Record<string, ComponentUpdate> {
   return {
     ...Object.fromEntries(controlIds.map(id => [id, { enabled }])),
-    importButton: { enabled, text: 'Import CSV…' },
+    importButton: { enabled, text: 'Select CSV…' },
     queryButton: { enabled, text: 'Query' },
   };
 }
@@ -23,14 +25,14 @@ function clearedAmounts(): Record<string, ComponentUpdate> {
     totalAmount: { text: '—', tooltip: '' }, costAmount: { text: '—', tooltip: '' },
     profitAmount: { text: '—', tooltip: '' },
     totalAmountHint: { text: 'JT net revenue in selected range' },
-    costAmountHint: { text: 'Imported MYU + ME costs' },
+    costAmountHint: { text: 'Imported MYU + ME + TYY costs' },
     profitAmountHint: { text: 'Query to calculate gross profit' },
     resolveMappingsButton: { hidden: true, enabled: false },
     unmapped_name: { colour: 'secondaryLabelColor' },
     mappedProfit: { text: 'Mapped gross profit: —' },
     meCredits: { text: 'ME: 1 credit = ¥0.0099. Refund status does not change cost.' },
   };
-  for (const channel of ['myu', 'me', 'unmapped']) {
+  for (const channel of ['myu', 'me', 'tyy', 'unmapped']) {
     for (const field of ['revenue', 'cost', 'profit', 'records']) ids[`${channel}_${field}`] = { text: '—', tooltip: '' };
   }
   return ids;
@@ -60,7 +62,7 @@ export function reportSucceeded(report: BillingReport, selectedChannel?: string)
     totalAmount: money(report.revenueCny), costAmount: money(report.costCny),
     profitAmount: report.profitCny === null || records === 0n ? { text: '—', tooltip: records === 0n ? 'No billing records in this date range.' : 'Map every JT channel in this date range to calculate overall gross profit.' } : money(report.profitCny),
     totalAmountHint: { text: `${report.channels.find(row => row.channel === 'jt')!.records} JT records` },
-    costAmountHint: { text: 'Imported MYU + ME costs' },
+    costAmountHint: { text: 'Imported MYU + ME + TYY costs' },
     profitAmountHint: {
       text: records === 0n ? 'No records in selected range' : report.profitCny === null
         ? `Mapped gross profit: ${formatCny(report.mappedProfitCny)} · Partial` : 'JT revenue − imported cost',
@@ -119,7 +121,9 @@ export function importCompleted(result: ImportResult, report?: BillingReport): J
   return { update: { ids: {
     ...base.update!.ids,
     importStatus: {
-      text: `${result.channel.toUpperCase()}: imported ${result.inserted} of ${result.records} records · ${result.skipped} duplicates skipped.`,
+      text: result.channel === 'tyy'
+        ? `TYY ${result.billingPeriod}: replaced ${result.replaced} old records with ${result.inserted} CSV records. All source rows retained.`
+        : `${result.channel.toUpperCase()}: imported ${result.inserted} of ${result.records} records · ${result.skipped} duplicates skipped.`,
       colour: 'secondaryLabelColor',
     },
   } } };
@@ -148,5 +152,30 @@ export function mappingFailed(message: string): JSONActions {
     ...controls(true), ...clearedAmounts(), resultRange: { text: 'Query to refresh the report' },
     mappingStatus: { text: message, colour: 'systemRedColor' },
     status: { text: 'Query to refresh the report after the mapping operation.', colour: 'secondaryLabelColor' },
+  } } };
+}
+
+export function csvPrepared(channel: Channel, file: string, records: number, periods: string[]): JSONActions {
+  return { variables: { import_ready_file: file }, update: { ids: {
+    ...controls(true),
+    importPeriod: {
+      items: periods.length ? periods.map(value => ({ text: value, value })) : [{ text: 'All records', value: 'all' }],
+      selected: periods[0] ?? 'all',
+    },
+    importStatus: { text: `${channel.toUpperCase()}: ${basename(file)} · ${records} records. ${channel === 'tyy' ? 'Select one billing period. Import replaces all stored records in that period.' : 'Click Import to continue. Existing records are skipped.'}`, colour: 'secondaryLabelColor' },
+  } } };
+}
+
+export function csvInspectStarted(): JSONActions {
+  return { variables: { import_ready_file: '' }, update: { ids: {
+    ...controls(false), importStatus: { text: 'Reading CSV and billing periods…', colour: 'secondaryLabelColor' },
+    importPeriod: { items: [{ text: 'Select a CSV first', value: 'all' }], selected: 'all' },
+  } } };
+}
+
+export function csvSourceChanged(): JSONActions {
+  return { variables: { import_ready_file: '' }, update: { ids: {
+    importStatus: { text: 'Select a CSV for this source before importing.', colour: 'secondaryLabelColor' },
+    importPeriod: { items: [{ text: 'Select a CSV first', value: 'all' }], selected: 'all' },
   } } };
 }

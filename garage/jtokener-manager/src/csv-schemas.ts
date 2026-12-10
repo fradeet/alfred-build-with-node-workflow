@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { validateDate } from './dates.ts';
-import type { JtBillingInsert, MeBillingInsert, MyuBillingInsert } from './database.ts';
+import type { JtBillingInsert, MeBillingInsert, MyuBillingInsert, TyyBillingInsert } from './database.ts';
 
 const text = z.string();
 const required = text.trim().min(1, 'is required');
@@ -11,13 +11,13 @@ const integer = text.trim()
 const nullableInteger = text.trim().transform(value => value || null).pipe(integer.nullable());
 
 // Keep NUMERIC values as decimal text throughout validation and accounting.
-function decimal(scale: number) {
+function decimal(scale: number, precision = 12) {
   return text.trim().transform(value => value.replace(/^[¥￥]\s*/, ''))
     .pipe(z.string().regex(/^-?\d+(?:\.\d+)?$/, 'must be a decimal amount'))
     .refine(value => {
       const [whole, fraction = ''] = value.replace(/^-/, '').split('.');
-      return whole!.replace(/^0+/, '').length <= 12 - scale && fraction.length <= scale;
-    }, `exceeds NUMERIC(12,${scale}) precision`);
+      return whole!.replace(/^0+/, '').length <= precision - scale && fraction.length <= scale;
+    }, `exceeds NUMERIC(${precision},${scale}) precision`);
 }
 const billingAmount = decimal(6);
 const credits = decimal(2);
@@ -75,3 +75,33 @@ export const meCsvRowSchema = z.object({
   input_cost: row['输入消耗'], output_cost: row['输出消耗'], total_cost: row['总消耗'],
   cost_time: row['消费时间'], status: row['消费结果'], reason: row['原因'],
 } satisfies MeBillingInsert));
+
+export const billingPeriodSchema = text.trim().regex(/^[1-9]\d{3}(?:0[1-9]|1[0-2])$/, 'must be a billing period (YYYYMM)');
+const tyyNumber = decimal(6, 20);
+const usagePeriod = text.trim().transform((value, ctx) => {
+  const parts = value.split(/\s+-\s+/);
+  const start = timestamp.safeParse(parts[0]);
+  const end = timestamp.safeParse(parts[1]);
+  if (parts.length !== 2 || !start.success || !end.success || start.data > end.data) {
+    ctx.addIssue({ code: 'custom', message: 'must be a valid local start - end timestamp interval' });
+    return z.NEVER;
+  }
+  return { start: start.data, end: end.data };
+});
+
+export const tyyCsvRowSchema = z.object({
+  '账期': billingPeriodSchema, '账单类型': z.enum(['消费-使用']),
+  '官网价': tyyNumber, '优惠金额': tyyNumber, '应付金额': tyyNumber,
+  '支付类型': text, '产品名称': required, '计费模式': text,
+  '资源ID': required, '资源名称': text, '规格': text,
+  '消费时间': usagePeriod, '交易时间': timestamp, '使用量类型': text,
+  '使用时长': tyyNumber, '使用量': tyyNumber, '计费单价': tyyNumber, '计费单位': text, '订单号': text,
+}).transform(row => ({
+  billing_period: row['账期'], bill_type: row['账单类型'], list_price: row['官网价'],
+  discount_amount: row['优惠金额'], payable_amount: row['应付金额'], payment_type: row['支付类型'],
+  product_name: row['产品名称'], billing_mode: row['计费模式'], resource_id: row['资源ID'],
+  resource_name: row['资源名称'], specification: row['规格'], usage_start: row['消费时间'].start,
+  usage_end: row['消费时间'].end, transaction_time: row['交易时间'], usage_type: row['使用量类型'],
+  usage_duration: row['使用时长'], usage_quantity: row['使用量'], unit_price: row['计费单价'],
+  billing_unit: row['计费单位'], order_no: row['订单号'],
+} satisfies TyyBillingInsert));

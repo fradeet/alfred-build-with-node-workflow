@@ -1,7 +1,7 @@
 # jtokener-billing 数据库说明
 
-> 维护： MiniMax Code · 更新：2026-12-09
-> 本文件记录 `billing_token` 数据库的三张账单表的来源、导入方法与对账注意事项。
+> 维护： MiniMax Code · 更新：2026-12-10
+> 本文件记录 `billing_token` 数据库的账单表的来源、导入方法与对账注意事项。
 
 
 ## 2. 表清单
@@ -10,13 +10,24 @@
 |---|---|---|---|
 | `myu_billing` | `myu_logs_export_YYYY-MM-DD.csv`（13 列，无引号） | myu 平台消费账单（含视频模型） | `(log_id, log_time)` |
 | `me_billing` | `me-h3-api-usage.csv`（9 列，无引号） | MiniMax H3 API 积分用量 | `request_id`（单列唯一） |
+| `tyy_billing` | `*-账单详情（使用量明细）.csv`（仅存所选 19 列；消费时间拆为起止列） | TYY TokenHub 上游成本 | 无来源记录唯一键，按账期整体替换 |
 | `jt_billing` | `jtokener_usage-logs-*.csv`（17 列，全字段带引号） | jtokener 平台用量明细 | `(request_id, log_time)` |
 
-三张表均含 `bigserial` 主键 `id` 与 `log_time`/`cost_time` 普通索引。下方直接 COPY 遇到唯一键冲突会整批失败；MYU 的空 `log_id` 不受普通唯一索引去重保护，直接 COPY 可能重复导入系统记录。工作流 CSV 导入使用冲突跳过及空日志 ID 的完整记录去重。
+原三张表均含 `bigserial` 主键 `id` 与 `log_time`/`cost_time` 普通索引。下方直接 COPY 遇到唯一键冲突会整批失败；MYU 的空 `log_id` 不受普通唯一索引去重保护，直接 COPY 可能重复导入系统记录。工作流 CSV 导入使用冲突跳过及空日志 ID 的完整记录去重。
+
+## TYY 导入补充
+
+首次由数据库所有者执行 `migrations/001-tyy-billing.sql`。TYY 仅保存最终截图勾选的 19 列，消费时间拆为 `usage_start` / `usage_end`，20 个业务列外加 bigserial 主键。NUMERIC(20,6) 保留金额、用量和单价精度，按 `usage_start` 查日期。
+
+TYY 不去重；UI 先选择文件，再从 Billing period 下拉框选单个账期。单事务删除该账期旧记录并写入 CSV 中该账期全部记录，其他账期不变；失败回滚。必须使用该账期的完整导出，重复行原样保留。同来源操作串行。导入账户除 SELECT、INSERT、序列 USAGE 外还需 DELETE。
+
+成本直接汇总应付金额，不重复扣优惠，不按账期替代消费日期。样例 202612 的消费实际在 11 月，91 条应付合计 ¥1047.004225。仅接受已核对的「消费-使用」，其他账单类型先拒绝。规格保留原文；无请求级 ID，不做请求级配对。
+
+JT 到 TYY 的归属沿用本地渠道 ID 映射，支持 Assign to TYY。数据库未迁移时原有查询仍可用，TYY 返回零记录。迁移、权限和 CLI 示例见 README。
 
 ## 3. 导入方法
 
-日常导入使用工作流界面底部的渠道 picker 和 **Import CSV…**：JT、MYU、ME 分别写入对应表，先校验完整 CSV，再在一个事务中分批写入，已有记录跳过。也可使用 `billing import --channel jt|myu|me --file <path> --output-format json`；配置读取方式与花费查询相同。数据库账户还需 INSERT 和序列 USAGE 权限，详见 [README](README.md#csv-导入)。
+日常导入使用工作流界面底部的渠道 picker 和 **Select CSV…** → **Import**：JT、MYU、ME 分别写入对应表（TYY 见上方单账期替换说明），先校验完整 CSV，再在一个事务中分批写入，已有记录跳过。也可使用 `billing import --channel jt|myu|me --file <path> --output-format json`；配置读取方式与花费查询相同。数据库账户还需 INSERT 和序列 USAGE 权限，详见 [README](README.md#csv-导入)。
 
 下方保留手动 COPY 方式供数据库维护使用。
 
@@ -41,11 +52,11 @@ perl -CSD -pe 's/\x{FEFF}//; s/[\x{FFE5}\x{A5}]//g' /path/to/jtokener_usage-logs
 
 ## 4. 数据语义与对账注意（重点）
 
-三张表是三个账单来源：`jt_billing` 为对外计费收入，`myu_billing`、`me_billing` 为上游成本；导入的上游记录全部来自 JT 调用。`jt_billing.channel` 保留原始文本，例如 `#9 To 文本模型`；查询时提取开头的数字 ID `9`，按 ID 手动映射到 MYU 或 ME。同一 ID 改名后沿用映射，多个 ID 可以共用一个上游；没有 ID 的历史字段仍按完整名称匹配。映射保存在 Alfred 本地数据文件（ID 规范标识为 `#9`），不新增数据库列或表，也不改写原始账单。历史账单无需重新导入。
+四张表是四个账单来源：`jt_billing` 为对外计费收入，`myu_billing`、`me_billing`、`tyy_billing` 为上游成本；导入的上游记录全部来自 JT 调用。`jt_billing.channel` 保留原始文本，例如 `#9 To 文本模型`；查询时提取开头的数字 ID `9`，按 ID 手动映射到 MYU、ME 或 TYY。同一 ID 改名后沿用映射，多个 ID 可以共用一个上游；没有 ID 的历史字段仍按完整名称匹配。映射保存在 Alfred 本地数据文件（ID 规范标识为 `#9`），不新增数据库列或表，也不改写原始账单。历史账单无需重新导入。
 
-报表按上游展示 JT 净收入、上游净成本及两者之差（毛利），成本每个上游只汇总一次，三张表的净额不能相加作为总支出。当前区间存在未映射 JT 记录时，整体毛利为空；未映射收入单列。具体映射和缺失数据处理见 [README](README.md#渠道映射)。
+报表按上游展示 JT 净收入、上游净成本及两者之差（毛利），成本每个上游只汇总一次，四张表的净额不能相加作为总支出。当前区间存在未映射 JT 记录时，整体毛利为空；未映射收入单列。具体映射和缺失数据处理见 [README](README.md#渠道映射)。
 
-三个来源的「退款/冲正」记法**互不相同**，汇总时务必区分：
+原三个来源的「退款/冲正」记法**互不相同**，汇总时务必区分：
 
 | 表 | 退款记法 | 净支出计算 |
 |---|---|---|

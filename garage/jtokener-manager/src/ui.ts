@@ -1,5 +1,5 @@
 import type { Action, ChildConstraints, JSONActions, Label, SchemaAlfredUI, ViewFor } from 'alfred-ui-types/schema';
-import { importStarted, loading, mappingStarted } from './feedback.ts';
+import { importStarted, loading, mappingStarted, csvInspectStarted, csvSourceChanged } from './feedback.ts';
 import type { Preset } from './dates.ts';
 import { workflowDatabaseVariables, workflowMappingVariables } from './config.ts';
 
@@ -27,7 +27,7 @@ export const importActions = [
   {
     type: 'script', src: 'scripts/ui.mjs', async: true,
     args: ['billing', 'import', '--output-format', 'ui', '--channel', '{value:importChannel.selected.value}',
-      '--file', '{var:import_file}', '--start', '{value:startDate.text}', '--end', '{value:endDate.text}'],
+      '--file', '{var:import_ready_file}', '--billing-period', '{value:importPeriod.selected.value}', '--start', '{value:startDate.text}', '--end', '{value:endDate.text}'],
   },
 ] as const satisfies readonly Action[];
 
@@ -37,17 +37,23 @@ const importControls = {
     label('CSV source'),
     {
       type: 'picker', id: 'importChannel', selected: 'jt',
-      items: [{ text: 'JT revenue', value: 'jt' }, { text: 'MYU cost', value: 'myu' }, { text: 'ME cost', value: 'me' }],
+      items: [{ text: 'JT revenue', value: 'jt' }, { text: 'MYU cost', value: 'myu' }, { text: 'ME cost', value: 'me' }, { text: 'TYY cost', value: 'tyy' }],
       accessibility: { label: 'CSV source' },
+      events: [{ triggers: 'changed', action: { type: 'json', src: csvSourceChanged() } }],
     },
     {
-      type: 'button', id: 'importButton', text: 'Import CSV…',
+      type: 'button', id: 'importButton', text: 'Select CSV…',
       events: [{ triggers: 'actioned', action: {
         type: 'json', src: { opendialog: {
           canchoosefiles: true, canchoosefolders: false, multiselect: false,
           filetypes: ['public.comma-separated-values-text'],
-          message: 'Select the billing CSV for the selected source. Existing records will be skipped.',
-          prompt: 'Import', setvariable: 'import_file', action: importActions,
+          message: 'Select the billing CSV to read available billing periods before importing.',
+          prompt: 'Select', setvariable: 'import_file', action: [
+            { type: 'json', src: csvInspectStarted() },
+            { type: 'script', src: 'scripts/ui.mjs', async: true,
+              args: ['billing', 'inspect-csv', '--channel', '{value:importChannel.selected.value}',
+                '--file', '{var:import_file}', '--output-format', 'ui'] },
+          ],
         } },
       } }],
     },
@@ -94,9 +100,9 @@ const mappingControls = {
         {
           type: 'picker', id: 'mappingChannel', selected: '__select__',
           items: [{ text: 'Select a JT channel…', value: '__select__' }],
-          constraints: { size: { width: 380 } }, accessibility: { label: 'JT channel and its current upstream mapping' },
+          constraints: { size: { width: 320 } }, accessibility: { label: 'JT channel and its current upstream mapping' },
         },
-        ...([['myu', 'Assign to MYU', 'mapMyuButton'], ['me', 'Assign to ME', 'mapMeButton'], ['unmapped', 'Unmap', 'unmapButton']] as const)
+        ...([['myu', 'Assign to MYU', 'mapMyuButton'], ['me', 'Assign to ME', 'mapMeButton'], ['tyy', 'Assign to TYY', 'mapTyyButton'], ['unmapped', 'Unmap', 'unmapButton']] as const)
           .map(([upstream, text, id]) => ({
             type: 'button', id, text, events: [{ triggers: 'actioned', action: [
               { type: 'json', src: mappingStarted() },
@@ -119,7 +125,7 @@ const tableComponents: TableCell[] = ['Upstream', 'JT net revenue', 'Net cost', 
   ...label(text, { font: { size: 12, weight: 'semibold' }, colour: 'secondaryLabelColor', textalign: col === 0 ? 'left' : 'right' }),
   constraints: { grid: { row: 0, col, colweight: col === 0 ? 1 : 0.6 } },
 }));
-for (const [index, channel] of (['myu', 'me', 'unmapped'] as const).entries()) {
+for (const [index, channel] of (['myu', 'me', 'tyy', 'unmapped'] as const).entries()) {
   tableComponents.push({
     type: 'view', layout: 'inline', direction: 'vertical', spacing: 4,
     constraints: { grid: { row: (index + 1) * 2, col: 0, colweight: 1 } },
@@ -147,11 +153,11 @@ const totals = {
 } as const satisfies ViewFor<'flex'>;
 
 const reportTable = {
-  type: 'view', layout: 'flex', rows: 7, cols: 4, spacing: 10,
-  constraints: { size: { height: 208 } },
+  type: 'view', layout: 'flex', rows: 9, cols: 4, spacing: 10,
+  constraints: { size: { height: 266 } },
   components: [
     ...tableComponents,
-    ...[1, 3, 5].map(row => ({
+    ...[1, 3, 5, 7].map(row => ({
       type: 'view', background: 'separatorColor', constraints: {
         size: { height: 1 }, grid: { row, col: 0, colspan: 4 },
       },
@@ -163,7 +169,7 @@ export const ui = {
   variablesconfig: Object.fromEntries([...workflowDatabaseVariables, ...workflowMappingVariables].map(name => [name, { src: 'variable', scriptenv: true } as const])),
   iconpath: '../icon.png',
   window: {
-    title: 'Jtokener Revenue & Costs', size: { width: 1000, height: 840 }, minsize: { width: 960, height: 820 },
+    title: 'Jtokener Revenue & Costs', size: { width: 1000, height: 920 }, minsize: { width: 960, height: 900 },
     root: {
       type: 'view', layout: 'inline', direction: 'vertical', padding: 20, spacing: 12,
       events: [{ triggers: 'launched', action: queryActions('today') }],
@@ -185,12 +191,19 @@ export const ui = {
         ] },
         // Hidden views retain their layout space in Alfred UI. Stack the panels
         // so they share one area and preserve selections and operation feedback.
-        { type: 'view', layout: 'stack', constraints: { size: { height: 160 } }, components: [
+        { type: 'view', layout: 'stack', constraints: { size: { height: 200 } }, components: [
           mappingControls,
           { id: 'importPanel', hidden: true, type: 'view', layout: 'inline', direction: 'vertical', spacing: 10, padding: 12,
             background: { light: '#00000005', dark: '#ffffff08' }, cornerradius: 8,
             components: [
               importControls,
+              { type: 'view', layout: 'inline', spacing: 10, constraints: leftAligned, components: [
+                label('Billing period'),
+                { type: 'picker', id: 'importPeriod', selected: 'all',
+                  items: [{ text: 'Select a CSV first', value: 'all' }], accessibility: { label: 'TYY billing period to replace' } },
+                { type: 'button', id: 'importConfirmButton', text: 'Import',
+                  events: [{ triggers: 'actioned', action: importActions }] },
+              ] },
               label('Import JT revenue and upstream cost CSVs covering the same date range.', { id: 'importStatus', colour: 'secondaryLabelColor', font: { size: 12 }, linebreak: 'wordwrap' }),
               { ...panelButton('Done'), constraints: leftAligned },
             ] },

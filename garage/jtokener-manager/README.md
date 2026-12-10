@@ -1,6 +1,6 @@
 # Jtokener Manager
 
-使用 Alfred 原生 UI 按日期区间查看 **JT 净收入、MYU / ME 上游净成本和毛利**。导入的上游账单全部来自 JT 调用。JT 的多个渠道名称可以手动归属到同一个上游，成本按上游汇总一次。
+使用 Alfred 原生 UI 按日期区间查看 **JT 净收入、MYU / ME / TYY 上游净成本和毛利**。导入的上游账单全部来自 JT 调用。JT 的多个渠道名称可以手动归属到同一个上游，成本按上游汇总一次。
 
 需要 Node.js 24+、支持 Alfred UI Toolkit 的 Alfred / Powerpack，以及 PostgreSQL 账单数据库。Node.js 必须在 Alfred 的 PATH 中；运行时不依赖 pnpm、psql 或仓库的 node_modules。
 
@@ -17,7 +17,7 @@ pnpm --filter jtokener-manager test:integration
 
 集成测试需要 PATH 中有 `initdb` 和 `pg_ctl`，使用独立临时 PostgreSQL 实例与合成账单，不读取项目 `.env`，不连接真实账单数据库。
 
-构建产物为 `garage/jtokener-manager.alfredui/`，包含 `ui.json`、打包依赖的可执行 `scripts/cli.mjs` 和 `scripts/ui.mjs`。依赖许可证位于 `workflow/THIRD_PARTY_LICENSES.txt`。构建不会重写 Alfred 编辑器维护的 `info.plist`；不复制 `.env`、凭据或渠道映射数据。
+构建产物为 `garage/jtokener-manager/workflow/jtokener-manager.alfredui/`，包含 `ui.json`、打包依赖的可执行 `scripts/cli.mjs` 和 `scripts/ui.mjs`。依赖许可证位于 `workflow/THIRD_PARTY_LICENSES.txt`。构建不会重写 Alfred 编辑器维护的 `info.plist`；不复制 `.env`、凭据或渠道映射数据。
 
 ## 在 Alfred 中使用
 
@@ -35,14 +35,14 @@ pnpm --filter jtokener-manager test:integration
 
 打开后查询今天；支持 `YYYY-MM-DD`、Today、Yesterday、Last 7 days、This month，回车或 `⌘R` 查询。时间按 Asia/Shanghai 解释，包含结束日全部记录。
 
-顶部展示 JT 净收入、已导入净成本及整体毛利。表格分别展示 MYU、ME 和未映射 JT 渠道；查询控件左对齐，使用快捷日期时高亮当前选项。表格采用紧凑行距和分隔线；悬停上游记录说明可查看对应的 JT 渠道名称。零笔记录显示 No records，与有记录但金额为零的 ¥0.00 区分。所有金额先精确计算，最终展示时四舍五入为两位，悬停金额可查看原始精度。
+顶部展示 JT 净收入、已导入净成本及整体毛利。表格分别展示 MYU、ME、TYY 和未映射 JT 渠道；查询控件左对齐，使用快捷日期时高亮当前选项。表格采用紧凑行距和分隔线；悬停上游记录说明可查看对应的 JT 渠道名称。零笔记录显示 No records，与有记录但金额为零的 ¥0.00 区分。所有金额先精确计算，最终展示时四舍五入为两位，悬停金额可查看原始精度。
 
 底部 **Manage mappings…**、**Import data…**、**Calculation details** 切换同一管理面板，点击 **Done** 收起。面板保留当前选择和操作反馈；积分换算及部分毛利口径放在 Calculation details 中。没有账单记录时，整体毛利显示 —。
 
 ## 渠道映射
 
 1. 导入 JT CSV 后，点击 **Manage mappings…**（或未映射提示旁的 **Resolve mappings…**），在 **JT channel mappings** 下拉框选择渠道。菜单优先展示未映射渠道，显示当前归属及全部日期的记录数。
-2. 点击 **Assign to MYU** 或 **Assign to ME** 保存归属；多个 JT 渠道可以指定到同一上游。
+2. 点击 **Assign to MYU** 或 **Assign to ME** 或 **Assign to TYY** 保存归属；多个 JT 渠道可以指定到同一上游。
 3. 点击 **Unmap** 撤销所选渠道的归属。保存后刷新当前日期区间。
 
 按渠道开头的 `#数字` 提取 ID（数字后需为空白或字符串结尾），例如 `#9 To 文本模型` 的 ID 为字符串 `"9"`。同一 ID 的不同名称使用同一上游映射，列表合并记录数并显示最近出现的名称；不同 ID 即使名称相同也独立映射。前导零会归一化。无法提取 ID 的历史渠道仍按完整字符串精确匹配，缺失名称与空名称分别处理。列表来自全部已导入日期的消费／退款记录，已保存但暂时没有账单的渠道也保留。
@@ -62,30 +62,43 @@ pnpm --filter jtokener-manager test:integration
 | JT | 对外计费收入 | `type='消耗'` 的 `cost` 减去 `type='退款'` 的正数 `cost`；排除充值等记录 |
 | MYU | 上游成本 | 仅 `type='消费'` 的 `quota`，保留负数冲正；排除系统赠送 |
 | ME | 上游成本 | 所有状态的 `total_cost` 积分先汇总再乘 `0.0099`；`REFUNDED` 仅统计笔数，不调整金额 |
+| TYY | 上游成本 | 汇总 `payable_amount`（应付金额，已含优惠），保留负数；按消费时间起点归属日期 |
 
 每个上游的毛利 = 映射到该上游的 JT 净收入 − 该上游全部已导入净成本。一个上游对应多个 JT 渠道时，成本只计一次；不按渠道数量或调用次数分摊成本。
 
 **当前区间存在未映射 JT 记录时，整体毛利显示 —，卡片辅助说明展示已映射毛利及 Partial，卡片下方提示未映射数量、收入和 Resolve mappings… 入口；未映射行成本、毛利均为 —。** 已映射毛利仍显示，含全部上游成本而只含已归属收入，因此属于部分结果；即使未映射收入净额为零，也需完成映射。历史其他日期的未映射渠道不会影响当前区间的完整性。
 
-账单缺失无法仅凭零条记录自动判断；请导入覆盖相同日期的 JT、MYU 和 ME 导出后再对账。该统计为同一账单日期区间的聚合，不是请求级配对；平台记账延迟可能导致跨日差额。三张表时间列按 Asia/Shanghai 的 `timestamp without time zone` 处理。
+账单缺失无法仅凭零条记录自动判断；请导入覆盖相同日期的 JT 及对应 MYU、ME、TYY 导出后再对账。该统计为同一账单日期区间的聚合，不是请求级配对；平台记账延迟可能导致跨日差额。四张表时间列按 Asia/Shanghai 的 `timestamp without time zone` 处理。
 
-数据库使用 NUMERIC 汇总，Node.js 使用十进制整数运算计算差额，不经过浮点数。查询和全日期渠道发现共享只读 repeatable-read 快照，不缓存、不轮询。连接超时 5 秒、单条语句超时 10 秒。查询账户只需数据库连接、public schema USAGE 以及三张表 SELECT 权限；映射保存在本地，不需要数据库 DDL 或 UPDATE 权限。
+数据库使用 NUMERIC 汇总，Node.js 使用十进制整数运算计算差额，不经过浮点数。查询和全日期渠道发现共享只读 repeatable-read 快照；TYY 尚未建表时按零条记录处理，已有来源仍可查询，不缓存、不轮询。连接超时 5 秒、单条语句超时 10 秒。查询账户只需数据库连接、public schema USAGE 以及账单表 SELECT 权限；映射保存在本地，不需要数据库 DDL 或 UPDATE 权限。
 
 ## CSV 导入
 
-1. 点击 **Import data…**，在 **CSV source** 中选择 JT revenue、MYU cost 或 ME cost。
-2. 点击 **Import CSV…** 选择对应 CSV，再点击原生文件对话框中的 Import。
-3. 完成后显示新增与跳过数量，并刷新当前区间；导入文件覆盖日期不受查询区间限制。
+1. 点击 **Import data…**，在 **CSV source** 中选择 JT revenue、MYU cost、ME cost 或 TYY cost。
+2. 点击 **Select CSV…** 选择文件。先校验 CSV；TYY 的 **Billing period** 下拉框从文件实际账期生成，默认选最新账期，只有一个账期时自动选中。其他来源显示 All records。
+3. TYY 选择一个账期后点击 **Import**，在同一个事务中删除数据库内该账期旧记录，再完整写入 CSV 中该账期所有记录。文件中其他账期不导入，数据库其他账期不变；相同行全部保留、不做去重。任何批次失败均回滚，旧数据保持原样。同一账期再次导入会替换旧数据，因此每次应使用该账期的完整导出。
+4. 完成后显示替换／导入数量并刷新当前报表；报表起止日期不限制导入范围。JT、MYU、ME 继续跳过已有记录。切换来源会清空已选择的文件，需重新选文件。
 
 | 来源 | 示例 | 重复记录识别 |
 | --- | --- | --- |
 | JT | `jtokener_usage-logs-20261209-20261209.csv` | `request_id` + `log_time`，同一请求后补退款可单独入库 |
 | MYU | `myu_logs_export_2026-12-09.csv` | `log_id` + `log_time`；空 ID 系统记录按完整记录比较 |
 | ME | `me-h3-api-usage.csv` | `request_id` |
+| TYY | `*-202612-账单详情（使用量明细）.csv` | 无记录去重；按所选 `billing_period` 整批替换 |
 
-先校验完整 UTF-8 CSV 的表头、字段数、日期、整数及金额精度，再在单个事务中分批写入。CSV 结构由 `csv-parse` 解析，三个来源的字段由 Zod schema 校验和转换，金额始终保留为十进制字符串。数据库配置和渠道映射文件同样使用 Zod 校验；错误提示不包含凭据或账单原值。支持 BOM、引号内逗号／换行、`¥` / `￥` 前缀、列顺序变化。来源与表头不匹配时拒绝导入。JT 非消费／退款记录允许空 Token 和费用，保留为 NULL。已有记录跳过、不覆盖；数据库写入失败整份回滚，同来源导入串行处理。
+先校验完整 UTF-8 CSV 的表头、字段数、日期、整数及金额精度，再在单个事务中分批写入。CSV 结构由 `csv-parse` 解析，各来源的字段由 Zod schema 校验和转换，金额始终保留为十进制字符串。数据库配置和渠道映射文件同样使用 Zod 校验；错误提示不包含凭据或账单原值。支持 BOM、引号内逗号／换行、`¥` / `￥` 前缀、列顺序变化。来源与表头不匹配时拒绝导入。TYY 必须包含下述 19 列，也支持原 40 列完整导出，额外列不入库；其他来源继续严格校验表头。JT 非消费／退款记录允许空 Token 和费用，保留为 NULL。JT、MYU、ME 已有记录跳过、不覆盖；TYY 整账期替换；数据库写入失败整份回滚，同来源导入串行处理。
 
-导入账户另需三张表 INSERT 和对应 bigserial 序列 USAGE 权限。仅导入操作使用可写连接；导入已提交或映射已保存而刷新失败时，UI 保留成功提示、清空旧金额，并提示重新查询。
+导入账户另需对应账单表 INSERT 和 bigserial 序列 USAGE 权限；TYY 还需 SELECT、DELETE 权限。仅导入操作使用可写连接；导入已提交或映射已保存而刷新失败时，UI 保留成功提示、清空旧金额，并提示重新查询。
+
+### TYY 建表与字段
+
+数据库所有者首次执行 [migrations/001-tyy-billing.sql](migrations/001-tyy-billing.sql)，创建 `public.tyy_billing` 及账期、消费起点索引。迁移不会自动执行，也不会改动原有三张表；无来源记录唯一约束。随后向查询账户授予该表 SELECT，向导入账户授予 SELECT、INSERT、DELETE 和 `public.tyy_billing_id_seq` 的 USAGE。
+
+仅存截图选定的 19 个 CSV 字段：账期、账单类型、官网价、优惠金额、应付金额、支付类型、产品名称、计费模式、资源 ID、资源名称、规格、消费时间、交易时间、使用量类型、使用时长、使用量、计费单价、计费单位、订单号。消费时间拆为 `usage_start` / `usage_end`，因此是 20 个业务数据库列，另加 `id` 主键；不保存邮箱、用户信息及完整原始 JSON。
+
+金额、单价、时长及使用量均为 NUMERIC(20,6)，规格保留原始换行，账期按 YYYYMM 校验。目前仅接受已核对的「消费-使用」类型，遇到其他类型拒绝导入，避免按未经确认的退款规则统计。时间按 Asia/Shanghai 本地时间解释。
+
+账期与消费日期分别保存：样例账期为 202612，消费日期为 2026-11-12 至 2026-11-30；导入选 202612，日报查询对应 11 月日期。样例的 91 条全部保留，应付金额合计 ¥1047.004225。
 
 ## 独立 CLI
 
@@ -93,28 +106,43 @@ pnpm --filter jtokener-manager test:integration
 
 ```sh
 # 查看原始精度的收入、成本、毛利与渠道发现结果
-garage/jtokener-manager/garage/jtokener-manager.alfredui/scripts/cli.mjs \
+garage/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
   --env-file garage/jtokener-manager/.env \
   --mapping-file /absolute/path/channel-mappings.json \
   billing summary --start 2026-12-09 --end 2026-12-09 --output-format json
 
 # 渠道参数为 JSON 字符串，可传 #ID 或完整原始渠道文本
-garage/jtokener-manager/garage/jtokener-manager.alfredui/scripts/cli.mjs \
+garage/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
   --env-file garage/jtokener-manager/.env \
   --mapping-file /absolute/path/channel-mappings.json \
   billing mapping set --jt-channel '"#9"' --upstream myu
 
-garage/jtokener-manager/garage/jtokener-manager.alfredui/scripts/cli.mjs \
+garage/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
   --env-file garage/jtokener-manager/.env \
   billing import --channel jt --file "/path/to/usage-logs.csv" --output-format json
 ```
 
-`--upstream` 可选 `myu`、`me`、`unmapped`（移除映射）；缺失渠道用 `--jt-channel null`，空名称用 `--jt-channel '""'`。`--mapping-file` 覆盖 `JTM_MAPPING_FILE`；独立 CLI 未提供映射路径及 Alfred 数据目录时，查询按全部未映射处理，保存映射会明确报错。
+`--upstream` 可选 `myu`、`me`、`tyy`、`unmapped`（移除映射）；缺失渠道用 `--jt-channel null`，空名称用 `--jt-channel '""'`。`--mapping-file` 覆盖 `JTM_MAPPING_FILE`；独立 CLI 未提供映射路径及 Alfred 数据目录时，查询按全部未映射处理，保存映射会明确报错。
 
 查询也支持 `--preset today|yesterday|last7days|month`，与显式起止日期互斥；`month` 为本月 1 日至今天。JSON 报告保留 `channels` 账单来源明细，新增 `upstreams`、`jtChannels`、`unmapped`、`revenueCny`、`costCny`、`mappedProfitCny` 和可为 null 的 `profitCny`。旧的三来源相加字段 `totalCny` 已移除，调用方应按收入／成本／毛利分别读取。
 
-导入 JSON 返回 `channel`、`records`、`inserted`、`skipped`。失败退出码为 1，错误写 stderr，JSON 模式 stdout 不输出错误文本；`--output-format ui` 输出 Alfred JSON Actions。UI 适配器 `scripts/ui.mjs` 转交成功／失败动作并正常退出供 Alfred 恢复控件，业务 CLI 崩溃或超过 45 秒也会返回可恢复的错误状态。
+导入 JSON 返回 `channel`、`records`、`inserted`、`skipped`；TYY 另外返回 `billingPeriod` 和 `replaced`，`records` 为所选账期行数，`skipped` 恒为 0。`billing inspect-csv` 无需数据库即可校验文件并返回 `billingPeriods`。失败退出码为 1，错误写 stderr，JSON 模式 stdout 不输出错误文本；`--output-format ui` 输出 Alfred JSON Actions。UI 适配器 `scripts/ui.mjs` 转交成功／失败动作并正常退出供 Alfred 恢复控件，业务 CLI 崩溃或超过 45 秒也会返回可恢复的错误状态。
 
 ## 验证记录
 
 收入／成本／映射改造：构建、类型检查、20 项基础测试及 12 项 PostgreSQL 业务集成场景通过。覆盖按渠道 ID 关联、改名合并与不同 ID 隔离、旧名称映射兼容及冲突保护、多渠道归到一个上游且成本只计一次、重分配／撤销、未映射净收入为零、原始精度及退款、全日期渠道发现、映射跨进程持久化与损坏保护、实际 UI 按钮参数、保存成功但刷新失败、只读账户和脱离仓库的打包产物运行。集成验证使用合成数据；未修改真实账单或代填真实映射。Alfred 窗口的实际布局和鼠标／键盘操作仍需手动验证。
+
+TYY CLI 示例（仓库根目录）：
+
+```sh
+# 只检查文件并发现账期，无需数据库配置
+garage/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
+  billing inspect-csv --channel tyy --file "/path/to/bill.csv" --output-format json
+
+# 替换所选账期，要求该账期的完整导出
+garage/jtokener-manager/workflow/jtokener-manager.alfredui/scripts/cli.mjs \
+  --env-file garage/jtokener-manager/.env \
+  billing import --channel tyy --file "/path/to/bill.csv" --billing-period 202612 --output-format json
+```
+
+TYY 验证覆盖：精简／完整表头、换行规格、重复行保留、单账期筛选与替换、不同账期隔离、消费日与账期分离、并发串行、第二批失败恢复旧数据、只读账户禁止导入、TYY 渠道映射，以及打包后的真实 UI 文件选择与账期参数传递。集成测试使用临时 PostgreSQL，不连接真实账单库。

@@ -2,26 +2,50 @@ import { sql } from 'kysely';
 import { channels, type Channel } from './billing.ts';
 import { readBillingCsv } from './csv.ts';
 import { createDatabase } from './database.ts';
+import { billingPeriodSchema } from './csv-schemas.ts';
+import { InputError } from './dates.ts';
 
 export interface ImportResult {
   channel: Channel;
   records: number;
   inserted: number;
   skipped: number;
+  billingPeriod?: string;
+  replaced?: number;
 }
 
-export async function importBillingCsv(databaseUrl: string, channel: Channel, file: string): Promise<ImportResult> {
+export async function importBillingCsv(databaseUrl: string, channel: Channel, file: string, billingPeriod?: string): Promise<ImportResult> {
   // Validate the entire CSV before opening a writable connection. All batches
   // then share one transaction so a later error cannot leave a partial import.
   const parsed = await readBillingCsv(channel, file);
+  let period: string | undefined;
+  if (parsed.channel === 'tyy') {
+    const result = billingPeriodSchema.safeParse(billingPeriod);
+    if (!result.success) throw new InputError('Select a TYY billing period (YYYYMM) before importing.');
+    period = result.data;
+    parsed.rows = parsed.rows.filter(row => row.billing_period === period);
+    if (!parsed.rows.length) throw new InputError('The CSV contains no records for the selected billing period.');
+  } else if (billingPeriod && billingPeriod !== 'all') {
+    throw new InputError('Billing period selection is only supported for TYY.');
+  }
   const db = createDatabase(databaseUrl, { readOnly: false });
   try {
+    let replaced = 0;
     const inserted = await db.transaction().execute(async tx => {
       // Serialize workflow imports of the same channel, including the explicit
       // duplicate check needed for MYU's NULL log_id (not covered by UNIQUE).
       await sql`select pg_advisory_xact_lock(4871245, ${channels.indexOf(channel)})`.execute(tx);
       let inserted = 0;
-      if (parsed.channel === 'jt' || parsed.channel === 'me') {
+      if (parsed.channel === 'tyy') {
+        // Replace exactly one period. Preserve every source row, including
+        // identical records; the deletion and all insert batches are atomic.
+        const deleted = await tx.deleteFrom('tyy_billing').where('billing_period', '=', period!).executeTakeFirstOrThrow();
+        replaced = Number(deleted.numDeletedRows);
+        for (let offset = 0; offset < parsed.rows.length; offset += 250) {
+          const result = await tx.insertInto('tyy_billing').values(parsed.rows.slice(offset, offset + 250)).executeTakeFirstOrThrow();
+          inserted += Number(result.numInsertedOrUpdatedRows);
+        }
+      } else if (parsed.channel === 'jt' || parsed.channel === 'me') {
         for (let offset = 0; offset < parsed.rows.length; offset += 250) {
           const result = parsed.channel === 'jt'
             ? await tx.insertInto('jt_billing').values(parsed.rows.slice(offset, offset + 250))
@@ -50,6 +74,7 @@ export async function importBillingCsv(databaseUrl: string, channel: Channel, fi
       }
       return inserted;
     });
-    return { channel, records: parsed.rows.length, inserted, skipped: parsed.rows.length - inserted };
+    return { channel, records: parsed.rows.length, inserted, skipped: parsed.rows.length - inserted,
+      ...(period ? { billingPeriod: period, replaced } : {}) };
   } finally { await db.destroy(); }
 }
