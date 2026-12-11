@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { acquireLock, atomicWrite, hash, readCache } from './cache.ts';
 import { avatarId, inspectAvatars, prepareAvatars, stageAvatarJobs, type AvatarResult, type AvatarRoom } from './avatars.ts';
 import { pueueQueue, queueEnvironment, type AvatarQueue } from './pueue.ts';
+import { advanceAvatarState, avatarResultFromState, initialAvatarState, parseAvatarState, type AvatarState } from './avatar-state.ts';
 
 export const batchIdPattern = /^[a-f0-9]{64}$/;
 const batchSchema = z.array(z.object({
@@ -27,41 +28,59 @@ async function launch(id: string, cacheDir: string, cliPath: string): Promise<vo
 
 export interface AvatarDisplayPlan {
   avatars: AvatarResult;
+  avatarState?: AvatarState;
   afterOutput?: () => Promise<void>;
 }
 
 /** 前台检查本地状态并准备批次；提交任务在输出 JSON 后启动。 */
 export async function planAvatarDisplay(
   rooms: AvatarRoom[], cacheDir: string, cliPath: string, queue: AvatarQueue = pueueQueue(cliPath),
+  context?: { cacheKey: string; serializedState?: string; continuing: boolean },
 ): Promise<AvatarDisplayPlan> {
+  if (context) {
+    const previous = parseAvatarState(context.serializedState, context.cacheKey, rooms);
+    if (previous) {
+      const avatarState = await advanceAvatarState(previous, cacheDir);
+      return { avatarState, avatars: avatarResultFromState(rooms, cacheDir, avatarState) };
+    }
+  }
   const state = await inspectAvatars(rooms, cacheDir);
-  if (!state.unscheduled.length) return { avatars: state };
+  const base: AvatarDisplayPlan = {
+    avatars: state,
+    ...(context ? { avatarState: initialAvatarState(rooms, context.cacheKey, state, state.failed) } : {}),
+  };
+  // Invalid continuation variables rebuild the view, not the batch or its polling deadline.
+  if (context?.continuing || !state.unscheduled.length) return base;
   let release: (() => Promise<void>) | undefined;
   try {
     release = await acquireLock(lockPath(cacheDir), 120_000);
-    if (!release) return { avatars: state };
+    if (!release) return base;
     if (!await queue.available().catch(() => false)) {
       await release();
       release = undefined;
-      return { avatars: await prepareAvatars(rooms, cacheDir) };
+      const avatars = await prepareAvatars(rooms, cacheDir);
+      return {
+        avatars,
+        ...(context ? { avatarState: initialAvatarState(rooms, context.cacheKey, avatars) } : {}),
+      };
     }
     const id = hash(state.unscheduled.map(avatarId).sort().join('\n'));
     // Only public avatar fields cross the process boundary, never full room or auth data.
     await atomicWrite(batchPath(cacheDir, id), JSON.stringify(state.unscheduled.map(({ uid, face }) => ({ uid, face }))));
     return {
-      avatars: state,
+      ...base,
       afterOutput: async () => {
         try { await launch(id, cacheDir, cliPath); }
         catch {
           await rm(batchPath(cacheDir, id), { force: true }).catch(() => {});
           await release?.().catch(() => {});
-          console.error('Unable to start avatar dispatcher; the next rerun will retry.');
+          console.error('Unable to start avatar dispatcher; this round will stop at its polling deadline.');
         }
       },
     };
   } catch {
     await release?.().catch(() => {});
-    return { avatars: { icons: state.icons, pending: false } };
+    return context ? base : { avatars: { icons: state.icons, pending: false } };
   }
 }
 

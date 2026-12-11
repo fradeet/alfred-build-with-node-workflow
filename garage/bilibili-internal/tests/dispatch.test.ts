@@ -38,7 +38,7 @@ test('one batch submission persists until execution, shares a three-request pool
     peak = Math.max(peak, ++running);
     await delay(5);
     running--;
-    return new Response(String(input).endsWith('/8.png') ? 'invalid image' : png);
+    return String(input).endsWith('/8.png') ? new Response('', { status: 503 }) : new Response(png);
   });
   assert.deepEqual(result, { downloaded: 7, total: 8 });
   assert.equal(peak, 3);

@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { room, seedFollowingSnapshot } from './fixtures.ts';
+import { avatarId, avatarPath } from '../src/avatars.ts';
 
 const execute = promisify(execFile);
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII=', 'base64');
@@ -66,7 +67,7 @@ test('standalone CLI with an isolated pueue daemon, then missing pueue and unava
   let final = first;
   let sawPartial = false;
   for (let i = 0; i < 30; i++) {
-    final = await invoke({ ...env, ...first.variables });
+    final = await invoke({ ...env, ...final.variables });
     const loaded = final.items.filter((item: { icon?: unknown }) => item.icon).length;
     if (loaded > 0 && loaded < rooms.length) sawPartial = true;
     if (!final.rerun) break;
@@ -83,11 +84,18 @@ test('standalone CLI with an isolated pueue daemon, then missing pueue and unava
   const task = Object.values(state.tasks)[0] as { command: string };
   assert.match(task.command, /download-batch/);
 
+  rooms.forEach(value => { value.face += '?changed-url'; });
+  await snapshot();
+  const unchanged = await invoke();
+  assert.ok(unchanged.items.every((item: { icon?: unknown }) => item.icon));
+  assert.equal(requests, 2, 'same UID must keep its cached image even when its URL changes');
+
   // Simulate an Alfred PATH with Node.js available and pueue absent.
   const bin = join(directory, 'bin');
   await mkdir(bin);
   await symlink(process.execPath, join(bin, 'node'));
   rooms.forEach(value => { value.face += '?updated'; });
+  await Promise.all(rooms.map(value => rm(avatarPath(cacheDir, avatarId(value)))));
   await snapshot();
   const synchronous = await invoke({ ...env, PATH: `${bin}:/usr/bin:/bin` });
   assert.ok(synchronous.items.every((item: { icon?: unknown }) => item.icon));
@@ -97,6 +105,7 @@ test('standalone CLI with an isolated pueue daemon, then missing pueue and unava
   const unavailable = join(directory, 'unavailable.yml');
   await writeFile(unavailable, `shared:\n  pueue_directory: ${JSON.stringify(join(directory, 'unavailable'))}\n  unix_socket_path: ${JSON.stringify(join(directory, 'no-socket'))}\n`);
   rooms.forEach(value => { value.face += '-again'; });
+  await Promise.all(rooms.map(value => rm(avatarPath(cacheDir, avatarId(value)))));
   await snapshot();
   const fallback = await invoke({ ...env, PUEUE_CONFIG_PATH: unavailable });
   assert.ok(fallback.items.every((item: { icon?: unknown }) => item.icon));

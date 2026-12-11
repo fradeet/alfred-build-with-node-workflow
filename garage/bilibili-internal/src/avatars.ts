@@ -1,18 +1,18 @@
-import { readFile } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import { acquireLock, atomicWrite, hash, readCache } from './cache.ts';
+import { acquireLock, atomicWrite, readCache } from './cache.ts';
 import { httpGet } from './http.ts';
 import type { LiveRoom } from './schemas.ts';
 
 const maxBytes = 2 * 1024 * 1024;
 const jobLeaseMs = 120_000;
 const failureCooldownMs = 300_000;
-export const avatarIdPattern = /^[1-9]\d*-[a-f0-9]{64}$/;
+export const avatarIdPattern = /^[1-9]\d*$/;
 
 const jobSchema = z.object({
-  uid: z.int().positive().meta({ description: '主播 ID，与头像地址共同组成任务标识。' }),
+  uid: z.int().positive().meta({ description: '主播 UID，直接作为头像及任务标识。' }),
   url: z.url().refine(value => {
     const url = URL.parse(value);
     return !!url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password;
@@ -23,24 +23,22 @@ const jobSchema = z.object({
 type AvatarJob = z.infer<typeof jobSchema>;
 export type AvatarRoom = Pick<LiveRoom, 'uid' | 'face'>;
 
-export const avatarId = (room: AvatarRoom) => `${room.uid}-${hash(room.face)}`;
+export const avatarId = (room: AvatarRoom) => String(room.uid);
 const jobPath = (cacheDir: string, id: string) => join(cacheDir, 'avatars', 'jobs', `${id}.json`);
 export const avatarPath = (cacheDir: string, id: string) => join(cacheDir, 'avatars', 'images', `${id}.image`);
 
-/** 文件头筛查排除 HTML/JSON 错误页；保留原始 JPEG、PNG、GIF 或 WebP，不做转码。 */
-function isImage(bytes: Uint8Array): boolean {
-  if (bytes.length < 16 || bytes.length > maxBytes) return false;
-  const head = Buffer.from(bytes.subarray(0, 16));
-  return head.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
-    || head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-    || ['GIF87a', 'GIF89a'].includes(head.toString('ascii', 0, 6))
-    || (head.toString('ascii', 0, 4) === 'RIFF' && head.toString('ascii', 8, 12) === 'WEBP');
+/** 仅检查普通文件、非空和大小，不读取图片内容，也不比较头像 URL。 */
+export async function cachedIcon(cacheDir: string, id: string): Promise<string | undefined> {
+  const path = avatarPath(cacheDir, id);
+  try {
+    const info = await stat(path);
+    return info.isFile() && info.size > 0 && info.size <= maxBytes ? path : undefined;
+  }
+  catch { return undefined; }
 }
 
-async function cachedIcon(cacheDir: string, id: string): Promise<string | undefined> {
-  const path = avatarPath(cacheDir, id);
-  try { return isImage(await readFile(path)) ? path : undefined; }
-  catch { return undefined; }
+export function readAvatarJob(cacheDir: string, id: string) {
+  return readCache(jobPath(cacheDir, id), jobSchema).then(job => job && String(job.uid) === id ? job : undefined);
 }
 
 async function fetchImage(url: URL, request: typeof fetch): Promise<Uint8Array> {
@@ -66,7 +64,7 @@ async function fetchImage(url: URL, request: typeof fetch): Promise<Uint8Array> 
     reader.releaseLock();
   }
   const bytes = Buffer.concat(chunks, size);
-  if (!isImage(bytes)) throw new Error('Avatar is not a supported image.');
+  if (!size) throw new Error('Avatar response is empty.');
   return bytes;
 }
 
@@ -120,22 +118,23 @@ export interface AvatarResult {
 }
 
 /** 仅检查本地缓存及任务记录；轮询时不启动 pueue，也不重发未过期任务。 */
-export async function inspectAvatars(rooms: AvatarRoom[], cacheDir: string): Promise<AvatarResult & { unscheduled: AvatarRoom[] }> {
+export async function inspectAvatars(rooms: AvatarRoom[], cacheDir: string): Promise<AvatarResult & { unscheduled: AvatarRoom[]; failed: string[] }> {
   const icons = new Map<string, string>();
   const unscheduled: AvatarRoom[] = [];
+  const failed: string[] = [];
   let pending = false;
   for (const room of new Map(rooms.map(room => [avatarId(room), room])).values()) {
     const id = avatarId(room);
     const icon = await cachedIcon(cacheDir, id);
     if (icon) { icons.set(id, icon); continue; }
-    if (!jobSchema.safeParse({ uid: room.uid, url: room.face, state: 'queued', updatedAt: Date.now() }).success) continue;
-    const job = await readCache(jobPath(cacheDir, id), jobSchema);
+    if (!jobSchema.safeParse({ uid: room.uid, url: room.face, state: 'queued', updatedAt: Date.now() }).success) { failed.push(id); continue; }
+    const job = await readAvatarJob(cacheDir, id);
     const age = job ? Date.now() - job.updatedAt : Infinity;
-    if (job?.state === 'failed' && age >= 0 && age < failureCooldownMs) continue;
+    if (job?.state === 'failed' && age >= 0 && age < failureCooldownMs) { failed.push(id); continue; }
     pending = true;
     if (!job || !['queued', 'downloading'].includes(job.state) || age < 0 || age >= jobLeaseMs) unscheduled.push(room);
   }
-  return { icons, pending, unscheduled };
+  return { icons, pending, unscheduled, failed };
 }
 
 /** 标记待提交批次中的头像；任务记录用于轮询去重，具体入队由批次调度器完成。 */

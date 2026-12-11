@@ -135,7 +135,7 @@ globalThis.fetch = async input => {
     const failure = error as { stdout: string; code: number };
     assert.equal(failure.code, 1);
     const output = JSON.parse(failure.stdout);
-    assert.deepEqual(output.variables, { BI_LIST_CACHE_KEY: '', BI_AVATAR_POLL_STARTED_AT: '' });
+    assert.deepEqual(output.variables, { BI_LIST_CACHE_KEY: '', BI_AVATAR_STATE: '', BI_AVATAR_POLL_STARTED_AT: '' });
     assert.equal(output.rerun, undefined);
     assert.deepEqual(output.cache, { seconds: 0 });
   }

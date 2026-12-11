@@ -93,7 +93,7 @@ test('download errors are bounded and cooled down', async t => {
   const cacheDir = await mkdtemp(join(tmpdir(), 'bi-failure-'));
   t.after(() => rm(cacheDir, { recursive: true, force: true }));
   let requests = 0;
-  const invalid: typeof fetch = async () => { requests++; return new Response('<html>Not an image</html>'); };
+  const invalid: typeof fetch = async () => { requests++; return new Response('', { status: 503 }); };
   const failed = await prepareAvatars([room(1)], cacheDir, invalid);
   assert.equal(requests, 2);
   assert.equal(failed.icons.size, 0);
@@ -101,11 +101,11 @@ test('download errors are bounded and cooled down', async t => {
   assert.deepEqual(liveFollowingFeedback([room(1)], failed).cache, { seconds: 0 });
   await prepareAvatars([room(1)], cacheDir, invalid);
   assert.equal(requests, 2);
-  const changed = { ...room(1), face: 'https://example.com/new.png' };
+  const changed = { ...room(2), face: 'https://example.com/new.png' };
   const updated = await prepareAvatars([changed], cacheDir, async () => new Response(png));
   assert.ok(updated.icons.has(avatarId(changed)));
   assert.equal(updated.pending, false);
-  const oversized = await prepareAvatars([room(2)], cacheDir, async () => new Response(png, {
+  const oversized = await prepareAvatars([room(3)], cacheDir, async () => new Response(png, {
     headers: { 'Content-Length': String(3 * 1024 * 1024) },
   }));
   assert.equal(oversized.icons.size, 0);
@@ -113,7 +113,7 @@ test('download errors are bounded and cooled down', async t => {
 
 });
 
-test('workers deduplicate downloads and recover corrupt or expired job records', async t => {
+test('workers deduplicate downloads and recover empty cache files or expired job records', async t => {
   const cacheDir = await mkdtemp(join(tmpdir(), 'bi-recovery-'));
   t.after(() => rm(cacheDir, { recursive: true, force: true }));
   const rooms = [room(1)];
@@ -128,7 +128,7 @@ test('workers deduplicate downloads and recover corrupt or expired job records',
   const request: typeof fetch = async () => { requests++; await delay(10); return new Response(png); };
   assert.deepEqual(await Promise.all([downloadAvatar(id, cacheDir, request), downloadAvatar(id, cacheDir, request)]), [true, true]);
   assert.equal(requests, 1);
-  await atomicWrite(avatarPath(cacheDir, id), '<html>corrupt cached file</html>');
+  await atomicWrite(avatarPath(cacheDir, id), '');
   await prepareAvatars(rooms, cacheDir, request);
   assert.equal(requests, 2);
   assert.equal(await downloadAvatar('../invalid', cacheDir, request), false);

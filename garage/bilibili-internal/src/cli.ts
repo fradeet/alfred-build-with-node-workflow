@@ -34,9 +34,14 @@ cli.command('following').description('Followed Bilibili streamers')
     }
     const snapshot = await cachedLiveFollowing(config.cookie, config.cacheDir, pagination, config.listCacheKey);
     const rooms = snapshot.rooms;
-    const plan = await planAvatarDisplay(rooms, config.cacheDir, config.cliPath);
-    const pollStartedAt = snapshot.cacheKey === config.listCacheKey ? config.pollStartedAt : undefined;
-    const output = liveFollowingFeedback(rooms, plan.avatars, pollStartedAt, snapshot.cacheKey);
+    const sameSnapshot = snapshot.cacheKey === config.listCacheKey;
+    const pollStartedAt = sameSnapshot ? config.pollStartedAt : undefined;
+    const plan = await planAvatarDisplay(rooms, config.cacheDir, config.cliPath, undefined, snapshot.cacheKey ? {
+      cacheKey: snapshot.cacheKey,
+      serializedState: sameSnapshot ? config.avatarState : undefined,
+      continuing: sameSnapshot && (config.avatarState !== undefined || Number(config.pollStartedAt) > 0),
+    } : undefined);
+    const output = liveFollowingFeedback(rooms, plan.avatars, pollStartedAt, snapshot.cacheKey, plan.avatarState);
     await new Promise<void>((resolve, reject) => {
       process.stdout.write(`${JSON.stringify(output)}\n`, error => error ? reject(error) : resolve());
     });
@@ -92,7 +97,7 @@ try {
   if (process.argv.includes('alfred') || process.argv.includes('--output-format=alfred')) {
     const output: ScriptFilter = {
       cache: { seconds: 0 },
-      variables: { BI_LIST_CACHE_KEY: '', BI_AVATAR_POLL_STARTED_AT: '' },
+      variables: { BI_LIST_CACHE_KEY: '', BI_AVATAR_STATE: '', BI_AVATAR_POLL_STARTED_AT: '' },
       items: [{ title: 'Unable to load live following', subtitle: message, valid: false }],
     };
     console.log(JSON.stringify(output));
