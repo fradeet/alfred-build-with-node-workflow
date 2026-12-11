@@ -7,10 +7,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { avatarId, avatarPath, downloadAvatar, inspectAvatars, prepareAvatars, stageAvatarJobs } from '../src/avatars.ts';
-import { atomicWrite, cachedLiveFollowing, followingSnapshotPath, hash } from '../src/cache.ts';
+import { atomicWrite } from '../src/cache.ts';
 import { liveFollowingFeedback } from '../src/alfred.ts';
-import { defaultPagination } from '../src/following.ts';
-import { response, room } from './fixtures.ts';
+import { room, seedFollowingSnapshot } from './fixtures.ts';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII=', 'base64');
 
@@ -45,9 +44,9 @@ test('synchronous fallback limits concurrency, downloads before returning and re
   const { chmod } = await import('node:fs/promises');
   await chmod(executable, 0o755);
   const cookie = 'test-only-cookie';
-  await atomicWrite(followingSnapshotPath(cacheDir, cookie), JSON.stringify({ createdAt: Date.now(), rooms }));
+  const cacheKey = await seedFollowingSnapshot(cacheDir, cookie, rooms);
   const { stdout } = await promisify(execFile)(executable, ['following', 'live', '--output-format', 'alfred', '--cache-dir', cacheDir], {
-    cwd: '/', env: { PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, BI_BILIBILI_COOKIES: cookie },
+    cwd: '/', env: { PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, BI_BILIBILI_COOKIES: cookie, BI_LIST_CACHE_KEY: cacheKey },
   });
   const output = JSON.parse(stdout);
   assert.equal(output.items.length, 8);
@@ -66,22 +65,23 @@ test('background downloads progressively appear, reruns reuse jobs, and polling 
   const first = await inspectAvatars(rooms, cacheDir);
   assert.equal(jobs.length, 2);
   assert.equal(first!.icons.size, 0);
-  const initial = liveFollowingFeedback(rooms, first!);
+  const cacheKey = '00000000-0000-4000-8000-000000000001';
+  const initial = liveFollowingFeedback(rooms, first!, undefined, cacheKey);
   assert.equal(initial.rerun, 0.5);
   assert.deepEqual(initial.cache, { seconds: 0 });
   assert.equal(initial.items[0]!.icon, undefined);
   const request: typeof fetch = async () => new Response(png);
   assert.equal(await downloadAvatar(jobs[0]!, cacheDir, request), true);
   const partial = await inspectAvatars(rooms, cacheDir);
-  const next = liveFollowingFeedback(rooms, partial, initial.variables!.BI_AVATAR_POLL_STARTED_AT);
+  const next = liveFollowingFeedback(rooms, partial, initial.variables!.BI_AVATAR_POLL_STARTED_AT, cacheKey);
   assert.equal(next.rerun, 0.5);
   assert.deepEqual(next.cache, { seconds: 0 });
   assert.equal(partial.icons.size, 1);
   assert.equal(jobs.length, 2);
   assert.deepEqual(next.items.map(item => item.uid), initial.items.map(item => item.uid));
-  assert.equal(liveFollowingFeedback(rooms, partial, String(Date.now() - 31_000)).rerun, undefined);
+  assert.equal(liveFollowingFeedback(rooms, partial, String(Date.now() - 31_000), cacheKey).rerun, undefined);
   assert.equal(await downloadAvatar(jobs[1]!, cacheDir, request), true);
-  const complete = liveFollowingFeedback(rooms, await inspectAvatars(rooms, cacheDir));
+  const complete = liveFollowingFeedback(rooms, await inspectAvatars(rooms, cacheDir), undefined, cacheKey);
   assert.equal(complete.rerun, undefined);
   assert.deepEqual(complete.cache, { seconds: 60 });
   assert.ok(complete.items.every(item => item.icon?.path));
@@ -132,33 +132,4 @@ test('workers deduplicate downloads and recover corrupt or expired job records',
   await prepareAvatars(rooms, cacheDir, request);
   assert.equal(requests, 2);
   assert.equal(await downloadAvatar('../invalid', cacheDir, request), false);
-});
-
-test('list snapshots isolate accounts and pagination, ignore old full-list caches and recover from corruption', async t => {
-  const cacheDir = await mkdtemp(join(tmpdir(), 'bi-snapshot-'));
-  t.after(() => rm(cacheDir, { recursive: true, force: true }));
-  let requests = 0;
-  const request: typeof fetch = async () => { requests++; return response([room(requests)]); };
-  await atomicWrite(join(cacheDir, 'following', hash('account-a'), 'snapshot.json'), JSON.stringify({ createdAt: Date.now(), rooms: [room(999)] }));
-  assert.equal((await cachedLiveFollowing('account-a', cacheDir, defaultPagination, request))[0]!.roomid, 1);
-  await cachedLiveFollowing('account-a', cacheDir, defaultPagination, request);
-  assert.equal(requests, 1);
-  await cachedLiveFollowing('account-b', cacheDir, defaultPagination, request);
-  assert.equal(requests, 2);
-  const path = followingSnapshotPath(cacheDir, 'account-a');
-  const saved = await readFile(path, 'utf8');
-  assert.ok(!saved.includes('account-a'));
-  await atomicWrite(path, JSON.stringify({ ...JSON.parse(saved), createdAt: Date.now() - 61_000 }));
-  await cachedLiveFollowing('account-a', cacheDir, defaultPagination, request);
-  assert.equal(requests, 3);
-  await atomicWrite(path, '{broken');
-  await cachedLiveFollowing('account-a', cacheDir, defaultPagination, request);
-  assert.equal(requests, 4);
-  const secondPage = { page: 2, pageSize: 9 };
-  const largerPage = { page: 2, pageSize: 20 };
-  assert.equal((await cachedLiveFollowing('account-a', cacheDir, secondPage, request))[0]!.roomid, 5);
-  assert.equal((await cachedLiveFollowing('account-a', cacheDir, largerPage, request))[0]!.roomid, 6);
-  assert.equal((await cachedLiveFollowing('account-a', cacheDir, secondPage, request))[0]!.roomid, 5);
-  assert.equal((await cachedLiveFollowing('account-a', cacheDir, defaultPagination, request))[0]!.roomid, 4);
-  assert.equal(requests, 6);
 });

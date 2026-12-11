@@ -7,8 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { atomicWrite, followingSnapshotPath } from '../src/cache.ts';
-import { room } from './fixtures.ts';
+import { room, seedFollowingSnapshot } from './fixtures.ts';
 
 const execute = promisify(execFile);
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII=', 'base64');
@@ -50,9 +49,9 @@ test('standalone CLI with an isolated pueue daemon, then missing pueue and unava
   await writeFile(executable, await readFile(new URL('../workflow/cli', import.meta.url)));
   await chmod(executable, 0o755);
   const cookie = 'test-cookie-not-for-pueue';
-  const env = { ...process.env, PUEUE_CONFIG_PATH: config, BI_BILIBILI_COOKIES: cookie };
+  const env: NodeJS.ProcessEnv = { ...process.env, PUEUE_CONFIG_PATH: config, BI_BILIBILI_COOKIES: cookie };
   const rooms = [room(1), room(2)].map(value => ({ ...value, face: `http://127.0.0.1:${address.port}/${value.uid}.png` }));
-  const snapshot = () => atomicWrite(followingSnapshotPath(cacheDir, cookie), JSON.stringify({ createdAt: Date.now(), rooms }));
+  const snapshot = async () => { env.BI_LIST_CACHE_KEY = await seedFollowingSnapshot(cacheDir, cookie, rooms); };
   await snapshot();
   const invoke = async (environment: NodeJS.ProcessEnv = env) => {
     const result = await execute(executable, ['following', 'live', '--output-format', 'alfred', '--cache-dir', cacheDir], {
@@ -63,10 +62,11 @@ test('standalone CLI with an isolated pueue daemon, then missing pueue and unava
   };
   const first = await invoke();
   assert.equal(first.rerun, 0.5);
+  assert.equal(first.variables.BI_LIST_CACHE_KEY, env.BI_LIST_CACHE_KEY);
   let final = first;
   let sawPartial = false;
   for (let i = 0; i < 30; i++) {
-    final = await invoke({ ...env, BI_AVATAR_POLL_STARTED_AT: first.variables.BI_AVATAR_POLL_STARTED_AT });
+    final = await invoke({ ...env, ...first.variables });
     const loaded = final.items.filter((item: { icon?: unknown }) => item.icon).length;
     if (loaded > 0 && loaded < rooms.length) sawPartial = true;
     if (!final.rerun) break;

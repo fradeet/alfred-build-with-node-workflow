@@ -14,3 +14,16 @@ export const page = (list: unknown[], totalPage = 1) => ({
 export const body = <T>(data: T) => ({ code: 0, message: 'OK', ttl: 1, data });
 export const response = (list: unknown[], totalPage = 1) => Response.json(body(page(list, totalPage)));
 
+/** 为 CLI 集成测试生成真实格式的快照和会话缓存键，不访问外网。 */
+export async function seedFollowingSnapshot(cacheDir: string, cookie: string, rooms: LiveRoom[], pagination: FollowingPagination = defaultPagination) {
+  const snapshot = await cachedLiveFollowing(cookie, cacheDir, pagination, undefined, async () => Response.json(body({
+    ...page(rooms), pageSize: pagination.pageSize,
+  })));
+  if (!snapshot.cacheKey) throw new Error('Unable to seed test snapshot.');
+  return snapshot.cacheKey;
+}
+
+import { cachedLiveFollowing } from '../src/cache.ts';
+import { defaultPagination } from '../src/following.ts';
+import type { FollowingPagination, LiveRoom } from '../src/schemas.ts';
+

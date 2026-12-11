@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { defaultPagination, listLiveFollowing, validatePagination } from './following.ts';
@@ -46,21 +46,46 @@ export async function acquireLock(path: string, leaseMs: number): Promise<(() =>
 const snapshotSchema = z.object({
   createdAt: z.int().nonnegative().meta({ description: '列表快照写入时间，毫秒时间戳。' }),
   rooms: z.array(followingRoomSchema).meta({ description: '当前账户指定页内正在直播的关注房间。' }),
-}).meta({ title: 'FollowingSnapshot', description: '不含认证信息的短时列表缓存。' });
+}).meta({ title: 'FollowingSnapshot', description: '由本次加载的随机缓存键引用，不按时间决定是否复用。' });
 
-export function followingSnapshotPath(cacheDir: string, cookie: string, pagination: FollowingPagination = defaultPagination) {
+const cacheKeySchema = z.uuid().meta({ description: '随机生成的列表快照标识，只在 CLI 与 Alfred 之间传递。' });
+
+export function followingSnapshotPath(cacheDir: string, cookie: string, cacheKey: string, pagination: FollowingPagination = defaultPagination) {
   const { page, pageSize } = validatePagination(pagination);
-  return join(cacheDir, 'following', hash(cookie.trim()), `page-${page}-size-${pageSize}.json`);
+  return join(cacheDir, 'following', hash(cookie.trim()), `page-${page}-size-${pageSize}`, `${cacheKeySchema.parse(cacheKey)}.json`);
 }
 
-export async function cachedLiveFollowing(cookie: string, cacheDir: string, pagination: FollowingPagination = defaultPagination, request: typeof fetch = fetch) {
+/** 仅回收磁盘空间：新建快照时最多每小时清理一次同目录中超过一天的快照。 */
+async function pruneSnapshots(directory: string): Promise<void> {
+  const marker = join(directory, '.cleanup');
+  try { if (Date.now() - (await stat(marker)).mtimeMs < 3_600_000) return; }
+  catch { /* No previous cleanup. */ }
+  const cutoff = Date.now() - 86_400_000;
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.json') || !cacheKeySchema.safeParse(entry.name.slice(0, -5)).success) continue;
+    const path = join(directory, entry.name);
+    if ((await stat(path)).mtimeMs < cutoff) await rm(path, { force: true });
+  }
+  await atomicWrite(marker, '');
+}
+
+export async function cachedLiveFollowing(
+  cookie: string, cacheDir: string, pagination: FollowingPagination = defaultPagination,
+  cacheKey?: string, request: typeof fetch = fetch,
+): Promise<{ rooms: z.infer<typeof followingRoomSchema>[]; cacheKey?: string }> {
   if (!cookie.trim()) throw new Error('Bilibili cookies are missing. Run Update Auth Cookies first.');
   if (/[\r\n]/.test(cookie)) throw new Error('Invalid Bilibili cookies.');
-  const path = followingSnapshotPath(cacheDir, cookie, pagination);
-  const cached = await readCache(path, snapshotSchema);
-  if (cached && Date.now() >= cached.createdAt && Date.now() - cached.createdAt < 60_000) return cached.rooms;
+  validatePagination(pagination);
+  const key = cacheKeySchema.safeParse(cacheKey);
+  if (key.success) {
+    const cached = await readCache(followingSnapshotPath(cacheDir, cookie, key.data, pagination), snapshotSchema);
+    if (cached) return { rooms: cached.rooms, cacheKey: key.data };
+  }
   const rooms = await listLiveFollowing(cookie, pagination, request);
-  // Cache failure must not hide a successfully fetched list.
-  await atomicWrite(path, JSON.stringify({ createdAt: Date.now(), rooms })).catch(() => {});
-  return rooms;
+  const nextKey = randomUUID();
+  const path = followingSnapshotPath(cacheDir, cookie, nextKey, pagination);
+  try { await atomicWrite(path, JSON.stringify({ createdAt: Date.now(), rooms })); }
+  catch { return { rooms }; } // Do not hide the list or return an unusable key on write failure.
+  await pruneSnapshots(dirname(path)).catch(() => {});
+  return { rooms, cacheKey: nextKey };
 }

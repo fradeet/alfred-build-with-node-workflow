@@ -32,9 +32,11 @@ cli.command('following').description('Followed Bilibili streamers')
       console.log(JSON.stringify(rooms));
       return;
     }
-    const rooms = await cachedLiveFollowing(config.cookie, config.cacheDir, pagination);
+    const snapshot = await cachedLiveFollowing(config.cookie, config.cacheDir, pagination, config.listCacheKey);
+    const rooms = snapshot.rooms;
     const plan = await planAvatarDisplay(rooms, config.cacheDir, config.cliPath);
-    const output = liveFollowingFeedback(rooms, plan.avatars, config.pollStartedAt);
+    const pollStartedAt = snapshot.cacheKey === config.listCacheKey ? config.pollStartedAt : undefined;
+    const output = liveFollowingFeedback(rooms, plan.avatars, pollStartedAt, snapshot.cacheKey);
     await new Promise<void>((resolve, reject) => {
       process.stdout.write(`${JSON.stringify(output)}\n`, error => error ? reject(error) : resolve());
     });
@@ -88,7 +90,11 @@ try {
     : error instanceof Error && /^(Bilibili |Invalid Bilibili )/.test(error.message)
       ? error.message : 'Unable to fetch Bilibili live following. Check your connection and cookies.';
   if (process.argv.includes('alfred') || process.argv.includes('--output-format=alfred')) {
-    const output: ScriptFilter = { items: [{ title: 'Unable to load live following', subtitle: message, valid: false }] };
+    const output: ScriptFilter = {
+      cache: { seconds: 0 },
+      variables: { BI_LIST_CACHE_KEY: '', BI_AVATAR_POLL_STARTED_AT: '' },
+      items: [{ title: 'Unable to load live following', subtitle: message, valid: false }],
+    };
     console.log(JSON.stringify(output));
   }
   console.error(message);

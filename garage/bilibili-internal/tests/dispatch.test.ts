@@ -7,10 +7,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { atomicWrite, followingSnapshotPath, hash } from '../src/cache.ts';
+import { atomicWrite, hash } from '../src/cache.ts';
 import { dispatchAvatars, downloadAvatarBatch, planAvatarDisplay } from '../src/avatar-dispatch.ts';
 import { avatarId, inspectAvatars } from '../src/avatars.ts';
-import { room } from './fixtures.ts';
+import { room, seedFollowingSnapshot } from './fixtures.ts';
 
 const exists = (path: string) => access(path).then(() => true, () => false);
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII=', 'base64');
@@ -113,10 +113,10 @@ if (process.argv[2] === 'add') {
 `);
   await chmod(pueue, 0o755);
   const cookie = 'private-test-cookie';
-  await atomicWrite(followingSnapshotPath(cacheDir, cookie), JSON.stringify({ createdAt: Date.now(), rooms: [room(1)] }));
+  const cacheKey = await seedFollowingSnapshot(cacheDir, cookie, [room(1)]);
   const { stdout, stderr } = await promisify(execFile)(fileURLToPath(new URL('../workflow/cli', import.meta.url)), [
     'following', 'live', '--output-format', 'alfred', '--cache-dir', cacheDir,
-  ], { env: { PATH: `${bin}:/usr/bin:/bin`, BI_BILIBILI_COOKIES: cookie }, timeout: 5000 });
+  ], { env: { PATH: `${bin}:/usr/bin:/bin`, BI_BILIBILI_COOKIES: cookie, BI_LIST_CACHE_KEY: cacheKey }, timeout: 5000 });
   const result = JSON.parse(stdout);
   assert.equal(stderr, '');
   assert.equal(result.items[0].title, '主播');
