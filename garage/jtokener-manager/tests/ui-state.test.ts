@@ -3,6 +3,9 @@ import test from 'node:test';
 import { ui } from '../src/ui.ts';
 import { csvInspectStarted, csvPrepared, csvSourceChanged, importStarted, importFailed, importCompleted, loading, reportFailed } from '../src/feedback.ts';
 import { uiError } from '../src/ui-messages.ts';
+import { expandTemplates } from './ui-templates.ts';
+
+const root = expandTemplates(ui.window.root, ui.templates);
 
 // Apply the documented variables-before-updates contract to a persistent UI
 // session, including placeholders returned by the bundled scripts.
@@ -14,7 +17,7 @@ function session() {
     if (value.id) components.set(value.id, structuredClone(value));
     if (value.components) value.components.forEach(walk);
   }
-  walk(ui.window.root);
+  walk(root);
   function expand(value: any): any {
     if (typeof value === 'string') {
       const match = /^\{var:(.+)\}$/.exec(value);
@@ -78,7 +81,7 @@ test('file validation gates import across queries, source changes, failures and 
 
 test('management navigation hides the entire report and returns without losing file selection', () => {
   const { components, apply } = session();
-  const pages = ui.window.root.components;
+  const pages: any[] = root.components;
   const report = pages.find(page => page.id === 'reportPage')!;
   function findButton(value: any, text: string): any {
     if (value.type === 'button' && value.text === text) return value;

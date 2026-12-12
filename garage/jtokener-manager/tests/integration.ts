@@ -19,6 +19,7 @@ import { createDatabase } from '../src/database.ts';
 import { importBillingCsv } from '../src/import.ts';
 import { csvRecord, csvText } from './csv-fixtures.ts';
 import { channelKey } from '../src/mappings.ts';
+import { expandTemplates } from './ui-templates.ts';
 
 const execute = promisify(execFile);
 const artifact = fileURLToPath(new URL('../workflow/jtokener-manager.alfredui/', import.meta.url));
@@ -215,7 +216,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         if (value.type === 'script') scripts.push(value);
         Object.values(value).forEach(walk);
       }
-      walk(ui.window.root);
+      walk(expandTemplates(ui.window.root, ui.templates));
       for (const variable of workflowDatabaseVariables) {
         assert.deepEqual(ui.variablesconfig[variable], { src: 'variable', scriptenv: true });
       }
@@ -324,7 +325,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         if (value.id === 'importButton') importButton = value;
         Object.values(value).forEach(walk);
       }
-      walk(ui.window.root);
+      walk(expandTemplates(ui.window.root, ui.templates));
       assert.deepEqual(components.get('importChannel').items.map((item: any) => item.value), ['jt', 'myu', 'me', 'tyy', 'xh', 'bana']);
       const dialog = importButton.events[0].action.src.opendialog;
       assert.equal(dialog.multiselect, false);
@@ -411,7 +412,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         if (value.id) components.set(value.id, value);
         Object.values(value).forEach(walk);
       }
-      walk(definition.window.root);
+      walk(expandTemplates(definition.window.root, definition.templates));
       const file = join(directory, 'tyy UI.csv');
       const record = csvRecord('tyy', { '账期': '202701', '消费时间': '2027-01-02 01:00:00 - 2027-01-02 01:59:59' });
       await writeFile(file, csvText('tyy', [record, record, csvRecord('tyy', { '账期': '202702' })]));
@@ -532,7 +533,7 @@ test('PostgreSQL accounting and standalone Alfred UI actions', { timeout: 60000 
         if (value.id) components.set(value.id, value);
         Object.values(value).forEach(walk);
       }
-      walk(definition.window.root);
+      walk(expandTemplates(definition.window.root, definition.templates));
       const dialog = components.get('importButton').events[0].action.src.opendialog;
       assert.ok(dialog.filetypes.includes('org.openxmlformats.spreadsheetml.sheet'));
       const values: Record<string, string> = {
