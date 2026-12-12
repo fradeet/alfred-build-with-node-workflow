@@ -21,6 +21,19 @@
 				<false/>
 			</dict>
 		</array>
+		<key>7B77130E-EE28-4197-97FD-81F88B7895C2</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>963B771A-D3DD-476D-98B4-D8823A3DED54</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
 		<key>7D837266-1DFC-49C1-B905-18D1B5A1444F</key>
 		<array>
 			<dict>
@@ -61,6 +74,38 @@
 		<dict>
 			<key>config</key>
 			<dict>
+				<key>concurrently</key>
+				<false/>
+				<key>escaping</key>
+				<integer>68</integer>
+				<key>script</key>
+				<string>function run(argv) {
+  const cookie = argv[0];
+
+  const app = Application("com.runningwithcrayons.Alfred");
+
+  app.setConfiguration("BI_BILIBILI_COOKIES", {
+    toValue: cookie,
+    inWorkflow: "top.fradeet.bilibili-interal"
+  });
+}</string>
+				<key>scriptargtype</key>
+				<integer>1</integer>
+				<key>scriptfile</key>
+				<string></string>
+				<key>type</key>
+				<integer>7</integer>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.action.script</string>
+			<key>uid</key>
+			<string>7ECA4571-3FF6-4C17-AF86-988055126D7B</string>
+			<key>version</key>
+			<integer>2</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
 				<key>tasksettings</key>
 				<dict>
 					<key>javascript_code</key>
@@ -96,38 +141,6 @@
 		<dict>
 			<key>config</key>
 			<dict>
-				<key>concurrently</key>
-				<false/>
-				<key>escaping</key>
-				<integer>68</integer>
-				<key>script</key>
-				<string>function run(argv) {
-  const cookie = argv[0];
-
-  const app = Application("com.runningwithcrayons.Alfred");
-
-  app.setConfiguration("BI_BILIBILI_COOKIES", {
-    toValue: cookie,
-    inWorkflow: "top.fradeet.bilibili-interal"
-  });
-}</string>
-				<key>scriptargtype</key>
-				<integer>1</integer>
-				<key>scriptfile</key>
-				<string></string>
-				<key>type</key>
-				<integer>7</integer>
-			</dict>
-			<key>type</key>
-			<string>alfred.workflow.action.script</string>
-			<key>uid</key>
-			<string>7ECA4571-3FF6-4C17-AF86-988055126D7B</string>
-			<key>version</key>
-			<integer>2</integer>
-		</dict>
-		<dict>
-			<key>config</key>
-			<dict>
 				<key>argumenttype</key>
 				<integer>2</integer>
 				<key>keyword</key>
@@ -145,27 +158,6 @@
 			<string>alfred.workflow.input.keyword</string>
 			<key>uid</key>
 			<string>A3139674-B079-49C1-8CAF-27D9AF7F8B21</string>
-			<key>version</key>
-			<integer>1</integer>
-		</dict>
-		<dict>
-			<key>config</key>
-			<dict>
-				<key>browser</key>
-				<string></string>
-				<key>skipqueryencode</key>
-				<false/>
-				<key>skipvarencode</key>
-				<false/>
-				<key>spaces</key>
-				<string></string>
-				<key>url</key>
-				<string></string>
-			</dict>
-			<key>type</key>
-			<string>alfred.workflow.action.openurl</string>
-			<key>uid</key>
-			<string>1266CE09-7473-4121-8FEC-BB932E31A6FF</string>
 			<key>version</key>
 			<integer>1</integer>
 		</dict>
@@ -220,6 +212,76 @@
 			<key>version</key>
 			<integer>3</integer>
 		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>browser</key>
+				<string></string>
+				<key>skipqueryencode</key>
+				<false/>
+				<key>skipvarencode</key>
+				<false/>
+				<key>spaces</key>
+				<string></string>
+				<key>url</key>
+				<string></string>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.action.openurl</string>
+			<key>uid</key>
+			<string>1266CE09-7473-4121-8FEC-BB932E31A6FF</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>argumenttype</key>
+				<integer>2</integer>
+				<key>keyword</key>
+				<string>{var:BI_YOUR_TIMELINE_KEYWORD}</string>
+				<key>skipuniversalaction</key>
+				<true/>
+				<key>subtext</key>
+				<string>Browse Your Bilibili Timeline</string>
+				<key>text</key>
+				<string>Bilibili Timeline</string>
+				<key>withspace</key>
+				<false/>
+			</dict>
+			<key>inboundconfig</key>
+			<dict>
+				<key>externalid</key>
+				<string>timeline</string>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.input.keyword</string>
+			<key>uid</key>
+			<string>7B77130E-EE28-4197-97FD-81F88B7895C2</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>browser</key>
+				<string></string>
+				<key>skipqueryencode</key>
+				<true/>
+				<key>skipvarencode</key>
+				<true/>
+				<key>spaces</key>
+				<string></string>
+				<key>url</key>
+				<string>https://t.bilibili.com</string>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.action.openurl</string>
+			<key>uid</key>
+			<string>963B771A-D3DD-476D-98B4-D8823A3DED54</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
 	</array>
 	<key>readme</key>
 	<string></string>
@@ -241,6 +303,15 @@
 			<key>ypos</key>
 			<real>35</real>
 		</dict>
+		<key>7B77130E-EE28-4197-97FD-81F88B7895C2</key>
+		<dict>
+			<key>note</key>
+			<string>Timeline</string>
+			<key>xpos</key>
+			<real>50</real>
+			<key>ypos</key>
+			<real>335</real>
+		</dict>
 		<key>7D837266-1DFC-49C1-B905-18D1B5A1444F</key>
 		<dict>
 			<key>note</key>
@@ -256,6 +327,15 @@
 			<real>490</real>
 			<key>ypos</key>
 			<real>35</real>
+		</dict>
+		<key>963B771A-D3DD-476D-98B4-D8823A3DED54</key>
+		<dict>
+			<key>note</key>
+			<string>Script is developing...</string>
+			<key>xpos</key>
+			<real>270</real>
+			<key>ypos</key>
+			<real>335</real>
 		</dict>
 		<key>A3139674-B079-49C1-8CAF-27D9AF7F8B21</key>
 		<dict>
@@ -354,6 +434,27 @@
 			<string>slider</string>
 			<key>variable</key>
 			<string>BI_LIVE_PER_PAGE</string>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>default</key>
+				<string>bitl</string>
+				<key>placeholder</key>
+				<string>bitl</string>
+				<key>required</key>
+				<false/>
+				<key>trim</key>
+				<true/>
+			</dict>
+			<key>description</key>
+			<string></string>
+			<key>label</key>
+			<string>Bilibili Your Timeline Keyword</string>
+			<key>type</key>
+			<string>textfield</string>
+			<key>variable</key>
+			<string>BI_YOUR_TIMELINE_KEYWORD</string>
 		</dict>
 	</array>
 	<key>version</key>
