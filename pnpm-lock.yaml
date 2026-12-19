@@ -25,6 +25,28 @@ importers:
 
   package/alfred-ui-types: {}
 
+  workflow/example-brain-outsourcing:
+    dependencies:
+      commander:
+        specifier: ^15.1.0
+        version: 15.1.0
+    devDependencies:
+      alfred-ui-types:
+        specifier: workspace:*
+        version: link:../../package/alfred-ui-types
+
+  workflow/example-sf-browsers:
+    devDependencies:
+      alfred-ui-types:
+        specifier: workspace:*
+        version: link:../../package/alfred-ui-types
+
+  workflow/example-soundboard:
+    devDependencies:
+      alfred-ui-types:
+        specifier: workspace:*
+        version: link:../../package/alfred-ui-types
+
   workflow/kikoeru:
     dependencies:
       commander:

@@ -2,8 +2,14 @@ import type {
   Action, AlfredUI, Button, Component, ComponentUpdate, DataView, Font,
   Image, Input, JSONActions, JSONValue, LayoutProperties, MenuItem,
   PasswordField, PreprocessingPlaceholder, SheetCommand, VariableConfig, Window,
-  DynamicAction, DynamicComponent,
+  DynamicAction, DynamicComponent, Colour,
 } from 'alfred-ui-types';
+
+// SF Symbols Browser 示例中的深浅色背景。
+const adaptiveColour = { dark: '#00000077', light: '#ffffff77' } as const satisfies Colour;
+const adaptiveView = { type: 'view', background: adaptiveColour } satisfies Component;
+// @ts-expect-error 两种外观的颜色均须为字符串。
+const invalidAdaptiveColour: Colour = { dark: 42, light: '#ffffff77' };
 
 // 完整的作者配置：只读数组、组件判别、内联模板、数据源和事件互相嵌套。
 export const ui = {
