@@ -23,6 +23,8 @@ importers:
 
   package/alfred-types: {}
 
+  package/alfred-ui-types: {}
+
   workflow/kikoeru:
     dependencies:
       commander:

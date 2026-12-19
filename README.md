@@ -18,6 +18,7 @@
 已有包：
 
 - [`alfred-types`](package/alfred-types)：Alfred Script Filter JSON 的 TypeScript 类型定义。
+- [`alfred-ui-types`](package/alfred-ui-types)：Alfred UI Toolkit 的独立纯类型包，覆盖界面配置、组件、事件与 JSON Actions。
 
 已有工作流：
 

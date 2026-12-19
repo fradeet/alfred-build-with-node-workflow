@@ -1,0 +1,14 @@
+{
+  "name": "alfred-ui-types",
+  "version": "0.0.0",
+  "description": "TypeScript declarations for the Alfred UI Toolkit JSON protocol",
+  "license": "GPL-3.0-only",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": { "types": "./index.d.ts" }
+  },
+  "files": ["*.d.ts", "LICENSE", "REFERENCE.md"],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
