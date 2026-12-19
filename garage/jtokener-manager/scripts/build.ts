@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { Formatter } from 'fracturedjsonjs';
 import { chmod, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +24,9 @@ for (const bundle of result.outputFiles) {
   await chmod(`${cliPath}.tmp`, 0o755);
   await rename(`${cliPath}.tmp`, cliPath);
 }
-await writeFile(join(output, 'ui.json.tmp'), `${JSON.stringify(ui, null, 2)}\n`);
+const uiJson = new Formatter().Serialize(ui);
+if (uiJson === undefined) throw new Error('UI serialization produced no JSON');
+await writeFile(join(output, 'ui.json.tmp'), uiJson);
 await rename(join(output, 'ui.json.tmp'), join(output, 'ui.json'));
 // Include licenses for the actual bundled dependency graph, including pg's
 // transitive packages, rather than maintaining a list of only direct imports.

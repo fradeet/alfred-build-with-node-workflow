@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",
-    "alfred-ui-types": "workspace:*"
+    "alfred-ui-types": "workspace:*",
+    "fracturedjsonjs": "^5.1.0"
   }
 }

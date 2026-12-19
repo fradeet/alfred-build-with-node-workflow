@@ -17,7 +17,7 @@ pnpm --filter jtokener-manager test:integration
 
 集成测试需要 PATH 中有 `initdb` 和 `pg_ctl`，使用独立临时 PostgreSQL 实例与合成账单，不读取项目 `.env`，不连接真实账单数据库。
 
-构建产物为 `garage/jtokener-manager/workflow/jtokener-manager.alfredui/`，包含 `ui.json`、打包依赖的可执行 `scripts/cli.mjs` 和 `scripts/ui.mjs`。依赖许可证位于 `workflow/THIRD_PARTY_LICENSES.txt`。构建不会重写 Alfred 编辑器维护的 `info.plist`；不复制 `.env`、凭据或渠道映射数据。
+构建产物为 `garage/jtokener-manager/workflow/jtokener-manager.alfredui/`，包含 `ui.json`、打包依赖的可执行 `scripts/cli.mjs` 和 `scripts/ui.mjs`。编译生成的 Alfred UI JSON 使用开发依赖 `fracturedjsonjs` 的默认设置格式化，无需安装系统命令。格式化失败会中止构建。依赖许可证位于 `workflow/THIRD_PARTY_LICENSES.txt`。构建不会重写 Alfred 编辑器维护的 `info.plist`；不复制 `.env`、凭据或渠道映射数据。
 
 ## 在 Alfred 中使用
 

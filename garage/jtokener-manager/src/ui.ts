@@ -1,4 +1,5 @@
-import type { Action, JSONActions, Label, SchemaAlfredUI, ViewFor } from 'alfred-ui-types/schema';
+import type { Action, JSONActions, JSONValue, Label, SchemaAlfredUI, ViewFor } from 'alfred-ui-types/schema';
+import type { TemplateReference } from 'alfred-ui-types/context';
 import { importStarted, loading, csvInspectStarted, csvSourceChanged } from './feedback.ts';
 import type { Preset } from './dates.ts';
 import { workflowDatabaseVariables, workflowMappingVariables } from './config.ts';
@@ -14,14 +15,42 @@ export function queryActions(preset?: Preset): readonly Action[] {
   ];
 }
 const panelIds = ['reportPage', 'mappingPanel', 'importPanel', 'detailsPanel'] as const;
-function showPanel(panel?: typeof panelIds[number]): JSONActions {
-  return { update: { ids: Object.fromEntries(panelIds.map(id => [id, { hidden: id !== (panel ?? 'reportPage') }])) } };
+function showPanel(panel?: typeof panelIds[number]) {
+  return { update: { ids: Object.fromEntries(panelIds.map(id => [id, { hidden: id !== (panel ?? 'reportPage') }])) } } satisfies JSONActions;
 }
 const panelButton = (text: string, panel?: typeof panelIds[number]) => ({
-  type: 'button', text, events: [{ triggers: 'actioned', action: { type: 'json', src: showPanel(panel) } }],
-} as const);
+  type: 'template', src: 'panelButton', params: { text, action: showPanel(panel) },
+} as const satisfies TemplateReference<typeof templates>);
 const leftAligned = { position: 'left' } as const;
 const label = (text: string, extra: Partial<Label> = {}): Label => ({ type: 'label', text, ...extra });
+const templates = {
+  panelButton: {
+    type: 'button', text: '{param:text}',
+    events: [{ triggers: 'actioned', action: { type: 'json', src: '{param:action}' } }],
+  },
+  presetButton: {
+    type: 'view', layout: 'inline', padding: 3, cornerradius: 7,
+    components: [{
+      type: 'button', id: '{param:preset}Button', text: '{param:text}', bordered: false,
+      events: [{ triggers: 'actioned', action: '{param:actions}' }],
+    }],
+  },
+  amountCell: {
+    type: 'view', layout: 'border', spacing: 6,
+    components: [
+      {
+        type: 'label', text: '—', id: '{param:valueId}', textalign: 'right',
+        font: { size: 15, weight: '{param:weight}', monospaced: 'digits' },
+        constraints: { region: 'centre', position: 'bottomright', stretch: 'horizontal' },
+      },
+      {
+        type: 'label', text: '', id: '{param:hintId}', colour: 'secondaryLabelColor', textalign: 'left',
+        font: { size: 11, monospaced: 'digits' },
+        constraints: { region: 'right', position: 'bottomleft', stretch: 'horizontal', size: { width: '{param:hintWidth}' } },
+      },
+    ],
+  },
+} as const satisfies NonNullable<SchemaAlfredUI['templates']>;
 export const importActions = [
   { type: 'json', src: importStarted() },
   {
@@ -81,12 +110,10 @@ const presetButtons = {
   type: 'view', layout: 'inline', spacing: 8, constraints: leftAligned,
   components: ([['today', '今天'], ['yesterday', '昨天'], ['last7days', '近 7 天'], ['month', '本月']] as const)
     .map(([preset, text]) => ({
-      type: 'view', id: `${preset}Selection`, layout: 'inline', padding: 3, cornerradius: 7,
-      components: [{
-        type: 'button', id: `${preset}Button`, text, bordered: false,
-        events: [{ triggers: 'actioned', action: queryActions(preset) }],
-      }],
-    })),
+      type: 'template', src: 'presetButton', id: `${preset}Selection`,
+      // Action interfaces describe JSON but do not have JSONValue's index signature.
+      params: { preset: preset, text, actions: queryActions(preset) as unknown as readonly JSONValue[] },
+    } as const satisfies TemplateReference<typeof templates>)),
 } as const satisfies ViewFor<'inline'>;
 
 const mappingControls = {
@@ -160,15 +187,9 @@ const reportTable = {
             label('', { id: hint, colour: 'secondaryLabelColor', font: { size: 11 }, constraints: { position: 'bottomleft' } }),
           ],
         } as const : {
-          type: 'view', layout: 'border', spacing: 6,
-          components: [
-            { ...label('—', { id: field, textalign: 'right',
-              font: { size: 15, weight: field === 'profit' ? 'semibold' : 'regular', monospaced: 'digits' } }),
-              constraints: { region: 'centre', position: 'bottomright', stretch: 'horizontal' } },
-            { ...label('', { id: hint, colour: 'secondaryLabelColor', textalign: 'left', font: { size: 11, monospaced: 'digits' } }),
-              constraints: { region: 'right', position: 'bottomleft', stretch: 'horizontal', size: { width: metadataWidths[col]! } } },
-          ],
-        } as const)),
+          type: 'template', src: 'amountCell',
+          params: { valueId: field, hintId: hint, hintWidth: metadataWidths[col]!, weight: field === 'profit' ? 'semibold' : 'regular' },
+        } as const satisfies TemplateReference<typeof templates>)),
       } },
     },
   ],
@@ -247,6 +268,7 @@ const detailsPanel = {
 } as const satisfies ViewFor<'border'>;
 
 export const ui = {
+  templates,
   variablesconfig: Object.fromEntries([...workflowDatabaseVariables, ...workflowMappingVariables].map(name => [name, { src: 'variable', scriptenv: true } as const])),
   variables: { import_ready: false, import_has_period: false, import_ready_file: '', import_submit_text: '导入账单' },
   iconpath: '../icon.png',
