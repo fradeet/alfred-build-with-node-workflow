@@ -13,7 +13,7 @@ pnpm --filter new-api-manager typecheck
 pnpm --filter new-api-manager test
 ```
 
-运行目录为 `workflow/new-api-manager/workflow/`，包含 `info.plist`、捆绑依赖的可执行 `cli` 和第三方许可证。按仓库现有方式同步此目录到 Alfred；构建不安装工作流，也不重写 `info.plist`。通过 Alfred 导出时选择该运行目录，配置文件 `dev_temp/.env` 位于运行目录外。
+运行目录为 `garage/new-api-manager/workflow/`，包含 `info.plist`、捆绑依赖的可执行 `cli` 和第三方许可证。按仓库现有方式同步此目录到 Alfred；构建不安装工作流，也不重写 `info.plist`。通过 Alfred 导出时选择该运行目录，配置文件 `dev_temp/.env` 位于运行目录外。
 
 ## 配置
 
@@ -32,22 +32,22 @@ pnpm --filter new-api-manager test
 以下命令在仓库根目录运行：
 
 ```sh
-workflow/new-api-manager/workflow/cli \
-  --env-file workflow/new-api-manager/dev_temp/.env \
+garage/new-api-manager/workflow/cli \
+  --env-file garage/new-api-manager/dev_temp/.env \
   task list --page 1 --page-size 20 --output-format json
 
-workflow/new-api-manager/workflow/cli \
-  --env-file workflow/new-api-manager/dev_temp/.env \
+garage/new-api-manager/workflow/cli \
+  --env-file garage/new-api-manager/dev_temp/.env \
   task list --status FAILURE --page 1 --page-size 20 --output-format alfred
 
-workflow/new-api-manager/workflow/cli task list --help
+garage/new-api-manager/workflow/cli task list --help
 
-workflow/new-api-manager/workflow/cli \
-  --env-file workflow/new-api-manager/dev_temp/.env \
+garage/new-api-manager/workflow/cli \
+  --env-file garage/new-api-manager/dev_temp/.env \
   task artifacts task_xxx --output-format json
 
-workflow/new-api-manager/workflow/cli \
-  --env-file workflow/new-api-manager/dev_temp/.env \
+garage/new-api-manager/workflow/cli \
+  --env-file garage/new-api-manager/dev_temp/.env \
   task artifacts task_xxx --output-format alfred
 ```
 

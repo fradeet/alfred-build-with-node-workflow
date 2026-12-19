@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "macos-design-guidelines": {
+      "commit": "3c7b7a03959d8e0269eb1afdb25024c2af6c9422",
+      "computedHash": "db9979f105cbe21ffa6c41d94199e0fb3712de51d4a839b83edf42719f5db425",
+      "skillPath": "SKILL.md",
+      "source": "leny/macos-design-guidelines-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

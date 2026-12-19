@@ -35,7 +35,7 @@
 
 初始 `BasicDataProvider.src` 必填；运行时使用 `BasicDataProviderUpdate`，可仅提交 `modify`。初始 `Pulse.src` 必填；运行时 `PulseUpdate` 可仅设置 `interval`。这些区别依据官方数据修改及禁用 Pulse 的用例。
 
-`Colour` 的 `{ dark, light }` 对象形式依据仓库中导入的 SF Symbols Browser 示例（`workflow/example-sf-browsers/original/symbolsbrowser.alfredui/ui.json`）；在线 Colour 文档尚未列出这一形式。图片 `src` 仍按在线文档声明为必填；迁移示例对后续动态赋值的图片显式使用空字符串初始化。
+`Colour` 的 `{ dark, light }` 对象形式依据仓库中导入的 SF Symbols Browser 示例（`garage/example-sf-browsers/original/symbolsbrowser.alfredui/ui.json`）；在线 Colour 文档尚未列出这一形式。图片 `src` 仍按在线文档声明为必填；迁移示例对后续动态赋值的图片显式使用空字符串初始化。
 
 `ComponentUpdate` 合并各组件属性的合法值，排除组件身份字段 `type` / `id`；组件种类变更通过 `replace` 表达。这是本包对更新与替换用途的建模边界，官方 Update 页面没有逐项列出动态属性支持矩阵。目标组件是否接受某个更新字段仍由 Alfred 决定。
 
