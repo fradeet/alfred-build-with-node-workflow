@@ -156,5 +156,8 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 
-**/.sync.ffs_db
+.sync.ffs_db
 .DS_Store
+
+# Alfred
+prefs.plist
