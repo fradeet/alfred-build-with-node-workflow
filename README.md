@@ -18,13 +18,15 @@
 已有包：
 
 - [`alfred-types`](package/alfred-types)：Alfred Script Filter JSON 的 TypeScript 类型定义。
-- [`alfred-ui-types`](package/alfred-ui-types)：Alfred UI Toolkit 的独立纯类型包，覆盖界面配置、组件、事件与 JSON Actions。
+- [`alfred-ui-types`](package/alfred-ui-types)：Alfred UI Toolkit 的独立类型包，覆盖界面配置、组件、事件与 JSON Actions，并提供 `defineUI()` 编译期检查。
 
 已有工作流：
 
 - [`kikoeru`](workflow/kikoeru)：Kikoeru 收藏列表与 DLsite 跳转，使用 Commander.js、ky 和 Zod。
 - [`example-sf-browsers`](workflow/example-sf-browsers)：使用 TypeScript 和 `alfred-ui-types` 定义 SF Symbols Browser 界面，构建为工作流内的 `.alfredui` 配置与资源。
 - [`example-brain-outsourcing`](workflow/example-brain-outsourcing)：使用 TypeScript 定义聊天界面，以 Node.js CLI 和后台 curl 实现流式对话与历史记录。
+
+- [`example-try-alfred-ui`](workflow/example-try-alfred-ui)：使用 TypeScript 定义 JSON 编辑与预览界面，并构建独立 JXA 脚本，保留原生剪贴板和宽松 JSON 解析。
 
 ## 开始使用
 

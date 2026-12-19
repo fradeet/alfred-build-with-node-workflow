@@ -26,9 +26,9 @@ workflow/
     ui.json
 ```
 
-`soundButton` 使用 `as const satisfies Button`，模板引用使用 `satisfies TemplateComponent`，入口使用 `satisfies AlfredUI`。音效名称集中在只读数组中，通过 `map` 生成模板引用；生成的 JSON 与原示例结构一致。
+`soundButton` 使用 `as const satisfies Button`，模板引用使用 `satisfies TemplateReference<typeof templates>`，入口使用 `satisfies ContextualAlfredUI<typeof templates>`。模板名和 `soundname` 参数名从模板定义推导；音效名称集中在只读数组中，通过 `map` 生成模板引用，生成的 JSON 与原示例结构一致。
 
-这里保留 Alfred 原生 `templates` 和 `{param:soundname}` 占位符：TypeScript 在构建时生成配置，Alfred 在运行时展开模板并播放音效。类型包检查配置结构，但不校验模板引用、参数名称或系统音效是否存在。
+这里保留 Alfred 原生 `templates` 和 `{param:soundname}` 占位符：TypeScript 在构建时生成配置，Alfred 在运行时展开模板并播放音效。类型包检查配置结构、静态模板引用和参数名称，不校验系统音效是否存在，也不从参数名称猜测其合法枚举。
 
 ## 在 Alfred 中使用
 

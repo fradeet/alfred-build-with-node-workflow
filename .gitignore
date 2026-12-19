@@ -157,3 +157,4 @@ vite.config.ts.timestamp-*
 .nx/migrate-runs
 
 **/.sync.ffs_db
+.DS_Store

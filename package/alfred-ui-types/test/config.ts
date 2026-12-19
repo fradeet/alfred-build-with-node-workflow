@@ -3,6 +3,7 @@ import type {
   Image, Input, JSONActions, JSONValue, LayoutProperties, MenuItem,
   PasswordField, PreprocessingPlaceholder, SheetCommand, VariableConfig, Window,
   DynamicAction, DynamicComponent, Colour,
+  ReferencedAlfredUI,
 } from 'alfred-ui-types';
 
 // SF Symbols Browser 示例中的深浅色背景。
@@ -74,6 +75,8 @@ export const ui = {
     },
   },
 } as const satisfies AlfredUI;
+
+ui satisfies ReferencedAlfredUI<typeof ui>;
 
 // satisfies 仍保留具体字面量和只读 tuple，供使用方推导和序列化。
 const inferredID: 'results' = ui.window.root.components[1].id;

@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const typescript = require.resolve('typescript/package.json');
+const compiler = resolve(dirname(typescript), JSON.parse(readFileSync(typescript, 'utf8')).bin.tsc);
+
+test('compiler errors identify the field, path and reason without asking for another argument', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'alfred-ui-diagnostics-'));
+  try {
+    mkdirSync(join(directory, 'node_modules'));
+    symlinkSync(fileURLToPath(new URL('../', import.meta.url)), join(directory, 'node_modules/alfred-ui-types'), 'dir');
+    const cases = [
+      {
+        source: "defineUI({ window: { root: { type: 'button', txet: 'Typo' } } });",
+        field: 'txet:', path: 'window.root.txet', reason: 'Unknown property',
+      },
+      {
+        source: "defineUI({ window: { root: { type: 'checkbox', events: { action: { type: 'log', args: '{value:self.noSuchGetter}' } } } } });",
+        field: 'args:', path: 'window.root.events.action.args', reason: 'Invalid getter reference',
+      },
+      {
+        source: "defineUI({ window: { root: { events: { action: { type: 'function', src: 'missing', args: 'reload' } } } } });",
+        field: 'src:', path: 'window.root.events.action.src', reason: 'Unknown component ID',
+      },
+      {
+        source: "defineUI({ window: { root: { type: 'picker', id: 'fruit', events: { action: { type: 'function', src: 'fruit', args: 'reload' } } } } });",
+        field: 'args:', path: 'window.root.events.action.args', reason: 'Unsupported function',
+      },
+      {
+        source: "defineUI({ window: { root: { layout: 'border', components: [{ type: 'label', text: 'No region' }] } } });",
+        field: "{ type: 'label'", path: 'window.root.components.0.constraints', reason: 'Missing required property',
+      },
+      {
+        source: "defineUI({ variablesconfig: { theme: { persist: true } }, window: { root: {} } });",
+        field: 'persist:', path: 'variablesconfig.theme.persist', reason: 'persist: true requires bundleid',
+      },
+      {
+        source: "defineUI({ templates: { heading: { type: 'label', text: '{param:title}' } }, window: { root: { type: 'template', src: 'heading' } } });",
+        field: 'root:', path: 'window.root.params', reason: 'Missing required property',
+      },
+      {
+        source: "defineUI({ window: { root: { type: 'template', src: 'missing' } } });",
+        field: 'src:', path: 'window.root.src', reason: 'Unknown or invalid template',
+      },
+      {
+        source: "defineUI.withReferences<{ browser: { type: 'webkitview' } }>()({ window: { root: { events: { action: { type: 'function', src: 'browser', args: 'selectnext' } } } } });",
+        field: 'args:', path: 'window.root.events.action.args', reason: 'Unsupported function',
+      },
+    ];
+    writeFileSync(join(directory, 'probe.mts'), ["import { defineUI } from 'alfred-ui-types';", ...cases.map(value => value.source)].join('\n'));
+    writeFileSync(join(directory, 'tsconfig.json'), JSON.stringify({
+      compilerOptions: { strict: true, exactOptionalPropertyTypes: true, noEmit: true,
+        target: 'ESNext', module: 'NodeNext', moduleResolution: 'NodeNext', types: [] },
+      files: ['probe.mts'],
+    }));
+    const result = spawnSync(process.execPath, [compiler, '-p', join(directory, 'tsconfig.json'), '--pretty', 'false', '--noErrorTruncation'], {
+      encoding: 'utf8', timeout: 30_000,
+    });
+    assert.equal(result.status, 1, result.error?.message ?? result.stderr);
+    assert.doesNotMatch(result.stdout, /TS2554|TS2589/);
+    const headers = [...result.stdout.matchAll(/^[^\n]*probe\.mts\(\d+,\d+\): error TS\d+:/gm)];
+    const errors = headers.map((header, index) => result.stdout.slice(header.index, headers[index + 1]?.index));
+    for (const [index, { source, field, path, reason }] of cases.entries()) {
+      const location = `probe.mts(${index + 2},${source.indexOf(field) + 1}): error`;
+      const error = errors.find(value => value.includes(location));
+      assert.ok(error, `Expected error at ${location}\n${result.stdout}`);
+      assert.ok(error.includes(path), error);
+      assert.ok(error.includes(reason), error);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
