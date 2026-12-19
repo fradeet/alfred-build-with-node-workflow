@@ -3,8 +3,8 @@ import type {
   Image, Input, JSONActions, JSONValue, LayoutProperties, MenuItem,
   PasswordField, PreprocessingPlaceholder, SheetCommand, VariableConfig, Window,
   DynamicAction, DynamicComponent, Colour,
-  ReferencedAlfredUI,
-} from 'alfred-ui-types';
+} from 'alfred-ui-types/schema';
+import type { ReferencedAlfredUI } from 'alfred-ui-types';
 
 // SF Symbols Browser 示例中的深浅色背景。
 const adaptiveColour = { dark: '#00000077', light: '#ffffff77' } as const satisfies Colour;

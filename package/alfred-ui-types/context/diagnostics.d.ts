@@ -1,4 +1,4 @@
-import type { AlfredUI } from './config.js';
+import type { AlfredUI } from '../schema/config.js';
 import type { ReferenceRegistry, UIRegistry } from './references.js';
 
 type Key = string | number;

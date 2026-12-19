@@ -9,5 +9,5 @@
     "skipLibCheck": false,
     "types": []
   },
-  "include": ["*.d.ts", "test/**/*.ts", "test/**/*.mts", "test/**/*.cts"]
+  "include": ["*.d.ts", "schema/**/*.d.ts", "context/**/*.d.ts", "internal/**/*.d.ts", "test/**/*.ts", "test/**/*.mts", "test/**/*.cts"]
 }

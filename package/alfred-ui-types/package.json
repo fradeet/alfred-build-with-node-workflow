@@ -6,9 +6,11 @@
   "types": "./index.d.ts",
   "main": "./index.js",
   "exports": {
-    ".": { "types": "./index.d.ts", "default": "./index.js" }
+    ".": { "types": "./index.d.ts", "default": "./index.js" },
+    "./schema": { "types": "./schema/index.d.ts" },
+    "./context": { "types": "./context/index.d.ts" }
   },
-  "files": ["*.d.ts", "index.js", "LICENSE", "REFERENCE.md"],
+  "files": ["*.d.ts", "schema/**/*.d.ts", "context/**/*.d.ts", "internal/**/*.d.ts", "index.js", "LICENSE", "README.md", "REFERENCE.md", "docs/01-L1-Schema-plan/api-coverage.md", "docs/01-L1-Schema-plan/known-limitations.md", "docs/01-L1-Schema-plan/schema-audit.md", "docs/01-L1-Schema-plan/verification.md"],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "pnpm run typecheck && node --test test/*.test.mjs"

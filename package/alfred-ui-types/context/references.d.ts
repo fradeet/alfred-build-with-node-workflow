@@ -1,17 +1,17 @@
-import type { AlfredUI } from './config.js';
-import type { Component } from './components.js';
+import type { AlfredUI } from '../schema/config.js';
+import type { Component } from '../schema/components.js';
 import type {
   ComponentKind, ComponentGettersFor, ComponentUpdateFor, ComponentFunctionsFor,
-} from './component-spec.js';
+} from '../schema/component-spec.js';
 import type {
   Action, FunctionAction, JSONAction, JSONActions, ComponentFunction, WindowFunction,
   InsertCommand, UpdateCommand, ReplaceCommand, RemoveCommand, FunctionsCommand,
   PopupMenuCommand, OpenDialogCommand,
-} from './actions.js';
+} from '../schema/actions.js';
 import type { ContextualComponent } from './inference.js';
-import type { Layout } from './layouts.js';
-import type { Input, OneOrMany, DynamicArgument } from './values.js';
-import type { ExactInput } from './exact.js';
+import type { Layout } from '../schema/layouts.js';
+import type { Input, OneOrMany, DynamicArgument } from '../schema/values.js';
+import type { ExactInput } from '../internal/exact.js';
 
 /** 显式契约中的窗口标记；仅用于类型上下文，不写入 UI JSON。 */
 export interface WindowTarget { type: 'window' }

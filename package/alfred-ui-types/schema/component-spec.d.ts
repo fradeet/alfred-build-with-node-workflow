@@ -41,7 +41,7 @@ export interface ComponentSpecMap {
   markdownarea: Spec<MarkdownArea, Record<never, never>>;
   progress: Spec<Progress, { progress: number }>;
   imageview: Spec<ImageView, { image: Image | null }>;
-  dataview: Spec<DataView, Record<never, never>, DataViewFunction>;
+  dataview: Spec<DataView, Record<never, never>, DataViewFunction, 'changed'>;
   webkitview: Spec<WebKitView, { src: string }, WebKitViewFunction, 'changed'>;
   file: { config: FileComponent; update: unknown; getters: unknown; functions: unknown; triggers: unknown };
   template: { config: TemplateComponent; update: unknown; getters: unknown; functions: unknown; triggers: unknown };
