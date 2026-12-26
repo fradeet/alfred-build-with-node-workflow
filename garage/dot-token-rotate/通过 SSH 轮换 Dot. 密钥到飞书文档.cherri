@@ -1,0 +1,42 @@
+#define name 通过 SSH 轮换 Dot. 密钥到飞书文档
+#include 'actions/text'
+#include 'actions/network'
+#define color taupe
+#define glyph key
+
+#question dotID "Dot. Client ID（运行时传入字典可留空）" ""
+#question dotSecret "Dot. Client Secret（填写后会保存在快捷指令中）" ""
+#question appID "飞书 App ID" ""
+#question appSecret "飞书 App Secret（填写后会保存在快捷指令中）" ""
+#question documentID "飞书文档 ID（document_id）" ""
+#question blockID "飞书文本块 ID（block_id）" ""
+
+const inputJSON = if ShortcutInput {
+    const supplied = getDictionary(ShortcutInput)
+    getText(supplied)
+} else {
+    const defaults = {
+        "client_id": text(dotID),
+        "client_secret": text(dotSecret),
+        "app_id": text(appID),
+        "app_secret": text(appSecret),
+        "document_id": text(documentID),
+        "block_id": text(blockID)
+    }
+    getText(defaults)
+}
+
+// SSH 标准输入携带配置，缺失字段交给 rotate.mjs 处理。
+const script = "bash -ec '
+config=$(cat)
+DOT_CLIENT_ID=$(jq -r \".client_id // empty\" <<< \"$config\")
+DOT_CLIENT_SECRET=$(jq -r \".client_secret // empty\" <<< \"$config\")
+FEISHU_APP_ID=$(jq -r \".app_id // empty\" <<< \"$config\")
+FEISHU_APP_SECRET=$(jq -r \".app_secret // empty\" <<< \"$config\")
+document_id=$(jq -r \".document_id // empty\" <<< \"$config\")
+block_id=$(jq -r \".block_id // empty\" <<< \"$config\")
+export DOT_CLIENT_ID DOT_CLIENT_SECRET FEISHU_APP_ID FEISHU_APP_SECRET
+exec node \"$HOME/scripts/rotate.mjs\" --document-id \"$document_id\" --block-id \"$block_id\"
+'"
+const result = runSSHScript(script, inputJSON, "8.138.111.70", "35623", "carry", "SSH Key", "")
+output(result)
