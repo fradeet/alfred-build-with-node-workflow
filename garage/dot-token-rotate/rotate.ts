@@ -2,8 +2,13 @@ import { Command } from 'commander';
 import { z } from 'zod';
 import pkg from './package.json' with { type: 'json' };
 
+function reportError(message: string): void {
+  console.error(JSON.stringify({ success: false, message: message.trim() }));
+}
+
 const program: Command = new Command()
   .name('rotate.mjs')
+  .configureOutput({ writeErr: reportError })
   .description('Replace the entire Feishu text block with JSON containing a fresh Dot access token.')
   .requiredOption('--document-id <id>', 'Feishu document ID')
   .requiredOption('--block-id <id>', 'Feishu text block ID')
@@ -115,8 +120,8 @@ if (!credentials.success) {
 
 try {
   await rotate(options.data, credentials.data);
-  console.log('Dot access token updated in Feishu.');
+  console.log(JSON.stringify({ success: true, message: 'Dot access token updated in Feishu.' }));
 } catch (error) {
-  console.error(error instanceof Error ? error.message : 'Token rotation failed');
+  reportError(error instanceof Error ? error.message : 'Token rotation failed');
   process.exitCode = 1;
 }
