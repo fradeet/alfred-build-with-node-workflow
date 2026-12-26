@@ -1,0 +1,179 @@
+#define name 轮换 Dot. 密钥到飞书文档
+#include 'actions/text'
+#include 'actions/web'
+#include 'actions/crypto'
+#include 'actions/calendar'
+#include 'actions/documents'
+#define color taupe
+#define glyph key
+
+#question dotSettings "Dot. 配置\n从 https://dot.mindreset.tech/docs/service/open/personal/create_oauth_client 获取 client_id 和 client_secret。" {
+    "client_id": '',
+    "client_secret": ''
+}
+#question feishuSettings "飞书配置\n填写应用 app_id、app_secret、目标文档 document_id 和文本块 block_id。" {
+    "app_id": '',
+    "app_secret": '',
+    "document_id": '',
+    "block_id": ''
+}
+
+function currentTimestamp(): number {
+    const seconds = rawAction("is.workflow.actions.gettimebetweendates", {
+        "WFInput": currentDate(),
+        "WFTimeUntilFromDate": date('1970-01-01T00:00:00Z'),
+        "WFTimeUntilReferenceDate": 'Other',
+        "WFTimeUntilCustomDate": date('1970-01-01T00:00:00Z'),
+        "WFTimeUntilUnit": 'Seconds'
+    })    
+}
+
+function requestDotToken(text client_id, text client_secret): text {
+    const credentials = "{@client_id}:{@client_secret}"
+    const encoded = base64Encode(credentials, 'None')
+    const dotAuthorization = "Basic {encoded}"
+    const dotAuthBody = 'grant_type=client_credentials'
+    const dotResponse = fileRequest('https://dot.mindreset.tech/api/authV2/oauth2/token', 'POST', dotAuthBody, {
+        "Authorization": "{dotAuthorization}",
+        "Content-Type": 'application/x-www-form-urlencoded'
+    })
+    /*
+        成功：
+        {
+        "access_token": "ACCESS_TOKEN",
+        "token_type": "Bearer",
+        "expires_in": 3600,
+        "scope": " dot….",
+        "expires_at": 1111111111
+        }
+
+        错误：
+        {"error" : "invalid_request","error_description" : "grant_type is required"}
+    */
+    const dotResult = getDictionary(dotResponse)
+
+    if getValue(dotResult, 'error') {
+        showNotification("Dot. 认证失败：{dotResult['authError']}", '轮换 Dot. 密钥')
+        stop()
+    }
+
+    const dotFresh = {
+            "access_token": getText(getValue(dotResult, 'access_token')),
+            "token_type": getText(getValue(dotResult, 'token_type')),
+            "expires_at": getText(getValue(dotResult, 'expires_at'))
+    }
+
+    output(getText(dotFresh))
+}
+
+function requestFeishuToken(text app_id, text app_secret): text {
+    const feishuResponse = jsonRequest('https://accounts.feishu.cn/oauth/v3/token', 'POST', {
+        "client_id": "{@app_id}",
+        "client_secret": "{@app_secret}",
+        "grant_type": 'client_credentials'
+    })
+    /*
+        成功：
+        {
+        "access_token": "eyJhbGciOi...",
+        "token_type": "Bearer",
+        "expires_in": 7200,
+        "scope": "im:message:send_as_bot"
+        }
+
+        失败：
+        {"code": 20002,"msg": "The client secret is invalid."}
+    */
+    const feishuResult = getDictionary(feishuResponse)
+    if number(getValue(feishuResult, 'code')) != 0 {
+        showNotification("飞书认证失败：{feishuResult['msg']}", "获取飞书密钥")
+        stop()
+    }
+    const feishuFresh = {
+        "access_token": feishuResult['access_token'],
+        "token_type": feishuResult['token_type'],
+        "expires_at": number(feishuResult['expires_in'] + currentTimestamp())
+    }
+    output(getText(feishuFresh))
+}
+
+const dotConfig = dictionary(dotSettings)
+const feishuConfig = dictionary(feishuSettings)
+const projectPath = 'dot-token-rotate'
+
+const documentID = getValue(feishuConfig, 'document_id')
+const blockID = getValue(feishuConfig, 'block_id')
+if !documentID || !blockID {
+    showNotification('请填写 document_id 和 block_id。', '轮换 Dot. 密钥到飞书文档')
+    stop()
+}
+
+const projectFolder = getFile("{projectPath}", nil, false)
+if !projectFolder {
+    createFolder("{projectPath}")
+}
+
+
+const refreshBefore = currentTimestamp() + 3600
+
+
+
+// Dot. 令牌缓存与刷新
+const dotPath = "{projectPath}/dot.json"
+const dotFile = getFile("{dotPath}", nil, false)
+const dotSource = if dotFile {
+    const dotCache = getDictionary(dotFile)
+    if number(getValue(dotCache, 'expires_at')) < refreshBefore {
+        getDictionary(requestDotToken(getValue(dotConfig, 'client_id'), getValue(dotConfig, 'client_secret')))
+
+    }
+} else {
+    // 直接请求 Dot.
+    getDictionary(requestDotToken(getValue(dotConfig, 'client_id'), getValue(dotConfig, 'client_secret')))
+}
+
+saveFile("{dotPath}", getText(dotSource), true)
+
+
+// 飞书 令牌缓存与刷新
+const feishuPath = "{projectPath}/feishu.json"
+const feishuFile = getFile("{feishuPath}", nil, false)
+const feishuSource = if feishuFile {
+    const feishuCache = getDictionary(feishuFile)
+    if number(getValue(feishuCache, 'expires_at')) < refreshBefore {
+        getDictionary(requestFeishuToken(getValue(feishuCache, 'app_id'), getValue(feishuCache, 'app_secret')))
+    }
+} else {
+    getDictionary(requestFeishuToken(getValue(feishuCache, 'app_id'), getValue(feishuCache, 'app_secret')))
+}
+saveFile("{feishuPath}", getText(feishuSource), true)
+
+// 每次同步都覆盖指定文本块，以便上次写入失败后可直接重试。
+const payload = {
+    "dot": {
+        "access_token": "{dotSource['access_token']}",
+        "token_type": "{dotSource['token_type']}"
+    }
+}
+const content = getText(payload)
+const response = jsonRequest("https://open.feishu.cn/open-apis/docx/v1/documents/{documentID}/blocks/{blockID}?document_revision_id=-1", "PATCH", {
+    "update_text_elements": {
+        "elements": [
+            {
+                "text_run": {
+                    "content": "{content}"
+                }
+            }
+        ]
+    }
+}, {
+    "Authorization": "{feishuSource['token_type']} {feishuSource['access_token']}"
+})
+const result = getDictionary(response)
+const code = getValue(result, "code")
+const message = getValue(result, "msg")
+if !code || code.number != 0 || message.text != "success" {
+    showNotification("写入飞书文档失败（{code}）：{message}", "轮换 Dot. 密钥到飞书文档")
+    stop()
+}
+output("{message}")
