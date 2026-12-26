@@ -1,0 +1,100 @@
+#define name 刷新 flomo 访问令牌
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/documents'
+#include 'actions/calendar'
+#define color green
+
+#question client "请输入 flomo client_id（首次创建凭据文件时使用）" ""
+#question token "请粘贴同一次授权的 refresh_token（会保存在快捷指令和凭据文件中）" ""
+
+const configuredID = text(client)
+@clientID = trimWhitespace(configuredID)
+const suppliedToken = text(token)
+@refreshToken = trimWhitespace(suppliedToken)
+// 首次运行允许文件不存在，自动化运行时直接读取 Shortcuts 文件夹。
+const cachedFile = rawAction("is.workflow.actions.documentpicker.open", {
+    "WFShowFilePicker": false,
+    "WFGetFilePath": "flomo-credentials.json",
+    "WFFileErrorIfNotFound": false
+})
+
+// 用 Unix 秒记录到期时间，避免跨时区时解析本地日期。
+const epoch = date("1970-01-01T00:00:00Z")
+const now = currentDate()
+const seconds = rawAction("is.workflow.actions.gettimebetweendates", {
+    "WFInput": "{now}",
+    "WFTimeUntilFromDate": "{epoch}",
+    "WFTimeUntilReferenceDate": "Other",
+    "WFTimeUntilCustomDate": "{epoch}",
+    "WFTimeUntilUnit": "Seconds"
+})
+const timestamp = number(seconds)
+
+if cachedFile {
+    const cached = getDictionary(cachedFile)
+    const fileID = getValue(cached, "client_id")
+    const fileToken = getValue(cached, "refresh_token")
+    const cachedAccess = getValue(cached, "access_token")
+    const expiry = getValue(cached, "expires_at")
+    if cachedAccess && expiry {
+        const expiresAt = number(expiry)
+        const threshold = timestamp + 3600
+        if expiresAt >= threshold {
+            output("{cachedAccess}")
+        }
+    }
+    if fileID && fileToken {
+        @clientID = trimWhitespace(fileID)
+        @refreshToken = trimWhitespace(fileToken)
+    }
+}
+
+if !@clientID || !@refreshToken {
+    showNotification("请检查 flomo-credentials.json 或导入时填写的 client_id 和 refresh_token。", "flomo 凭据不完整")
+    stop()
+}
+
+const response = formRequest("https://flomoapp.com/oauth/token", "POST", {
+    "client_id": "{@clientID}",
+    "grant_type": "refresh_token",
+    "refresh_token": "{@refreshToken}"
+}, {
+    "Accept": "application/json",
+    "Content-Type": "application/x-www-form-urlencoded"
+})
+const result = getDictionary(response)
+const errorCode = getValue(result, "error")
+if errorCode {
+    showNotification("若授权失效，请用同一次授权的 client_id 和 refresh_token 更新 flomo-credentials.json。", "flomo 刷新失败（{errorCode}）")
+    stop()
+}
+
+const accessToken = getValue(result, "access_token")
+const lifetime = getValue(result, "expires_in")
+if !accessToken || !lifetime {
+    showNotification("响应缺少 access_token 或 expires_in。", "flomo 刷新失败")
+    stop()
+}
+const ttl = number(lifetime)
+if ttl <= 0 {
+    showNotification("访问令牌有效期无效。", "flomo 刷新失败")
+    stop()
+}
+
+const returnedToken = getValue(result, "refresh_token")
+if returnedToken {
+    @refreshToken = returnedToken
+}
+// 使用请求前的时间，避免把网络耗时计入剩余有效期。
+const newExpiry = timestamp + ttl
+const credentials = {
+    "client_id": "{@clientID}",
+    "refresh_token": "{@refreshToken}",
+    "access_token": "{accessToken}",
+    "expires_at": "{newExpiry}"
+}
+// 响应校验通过后才覆盖文件。
+const json = getText(credentials)
+saveFile("flomo-credentials.json", json, true)
+output("{accessToken}")
